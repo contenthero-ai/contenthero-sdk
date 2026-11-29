@@ -4032,7 +4032,7 @@ test("get_schema kind 'effect' lists the effects, reads one by name, and refuses
       }),
       getEffect: async (name) => (asked.push(`get ${name}`), {
         name, group: 'Blur & Shadow', description: 'Soft halo effect', importPath: '@remotion/effects/glow', onClips: true,
-        backend: 'webgl2', documentation: 'https://www.remotion.dev/docs/effects/glow',
+        backends: ['webgpu', 'webgl2'], documentation: 'https://www.remotion.dev/docs/effects/glow',
         params: { radius: { type: 'number', min: 0, max: 200, default: 20, description: 'Radius' } },
         defaults: {}, keyframeable: ['radius'],
       }),
