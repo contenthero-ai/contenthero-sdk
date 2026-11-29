@@ -1400,13 +1400,20 @@ test('generate_image accepts an upscale model and returns the job, like every ot
   assert.match(res.content[0].text, /get_status/)
 })
 
-test('an upscale model without its factor or source is refused, naming the model', async () => {
+test('an upscale model without its source is refused, naming the model', async () => {
   const mcp = await connect(fakeClient())
-  for (const args of [{ referenceImages: ['https://cdn/in.png'] }, { upscaleFactor: '2x' }]) {
-    const res = await mcp.callTool({ name: 'generate_image', arguments: { modelId: 'topaz-image-upscale', ...args } })
-    assert.equal(res.isError, true)
-    assert.match(res.content[0].text, /topaz-image-upscale/)
-  }
+  const res = await mcp.callTool({ name: 'generate_image', arguments: { modelId: 'topaz-image-upscale', upscaleFactor: '2x' } })
+  assert.equal(res.isError, true)
+  assert.match(res.content[0].text, /topaz-image-upscale/)
+})
+
+test('an upscale without a factor is submitted, for the server to judge per model', async () => {
+  // The SDK no longer requires a factor (06f667c282): a model may scale by a fixed amount and take none, and the server
+  // names the accepted factors when one is wrong.
+  const mcp = await connect(fakeClient())
+  const res = await mcp.callTool({ name: 'generate_image', arguments: { modelId: 'topaz-image-upscale', referenceImages: ['https://cdn/in.png'] } })
+  assert.ok(!res.isError, 'an upscale with a source and no factor should be submitted')
+  assert.match(res.content[0].text, /gen1/)
 })
 
 test('a layer-separation model is submitted with its one source image and returns the job', async () => {
