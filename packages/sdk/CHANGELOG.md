@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `deleteExport(exportId)` permanently deletes one export and its file.
+- Framing is a crop: cards and spaces carry `coverCrop` (a crop value, was `coverPosition`) and an avatar carries `imageCrop`; `null` centers the picture. Breaking for typed consumers; this ships as a patch release.
+
+## 0.4.57
+
+- `view` takes `commentId`: the frames a comment thread points at, with its spot drawn on them (a pin for a point, an outline for an area, the commented clips outlined and numbered, the span along the bottom), and the thread's text in `comment`. It takes `projectId`, `width`, `live` and the `renderId`/`page`/`wait` read-back; the read-back keeps the thread so the marks are drawn on frames that arrive later. A thread on a project someone else owns comes back as text with the render's error.
+- Every delete in `applyEditorOps` reports what it removed beyond the clips it named: `removedWith` (each clip with its track and why: taken by linkage with a removed main-track clip, the rest of a group, a removed clip's caption, or anchored to a moment that was cut) and `removedTracks`; the printed result lists them under "Also removed". `withLinked: false` on a delete removes only the named clips. `dryRun: true` applies a batch without saving it and answers what it would do.
+- `listComments` and `comment` read and write the comment threads on a project or a card: start a thread (a project's is pinned to a moment, a spot or clips), reply, resolve and reopen. `getProject` and `getCard` carry a `commentSummary` line (open threads and the ones waiting on a person). Writing needs the new `comments:write` scope.
+- A template's category is stored in one form: ContentHero's take a fixed list, and the user's own take any name, stored as its slug (a name meaning one of ContentHero's categories, in any case, spacing or plural, is stored as that category). Templates carry `categoryLabel`, the name to show, and `listTemplateCategories` gives each category's `label`. A filter by category matches the same slug.
+
 ## 0.4.56
 
 - An upscale no longer has to name `upscaleFactor`: a model that scales by a fixed amount takes none, and a model with a factor choice uses its default. The server says which factors a model accepts when one is wrong.

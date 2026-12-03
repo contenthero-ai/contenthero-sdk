@@ -480,6 +480,15 @@ test('import waits for the import job and returns the new item', async () => {
   assert.ok(calls[1].url.endsWith('/api/v1/status/imp1?kind=output'))
 })
 
+test('import: a finished import names the file it brought in, by the file\'s own ids, not the import\'s handle', async () => {
+  const { fetch } = stubFetch([
+    { status: 202, body: { outputId: 'imp4', status: 'processing', shortId: 'Imp00004', appUrl: 'https://app/media/Imp00004', url: null, alreadyExisted: false } },
+    { status: 200, body: asStatus({ outputId: 'file4', shortId: 'F1le0004', appUrl: 'https://app/media/F1le0004', status: 'settled', contentType: 'audio', modelId: null, outputs: [{ mediaId: 'F1le0004', status: 'completed', url: 'https://cdn/a.mp3', appUrl: 'https://app/media/F1le0004' }], error: null, createdAt: 't', completedAt: 't2' }) },
+  ])
+  const m = await new ContentHero({ apiKey: 'ch_live_test', fetch }).import({ url: 'https://example.com/a.mp3' }, { pollIntervalMs: 1 })
+  assert.deepEqual(m, { outputId: 'file4', url: 'https://cdn/a.mp3', appUrl: 'https://app/media/F1le0004', shortId: 'F1le0004', alreadyExisted: false, contentType: 'audio' })
+})
+
 test('import: an import whose bytes were already there settles and names the item holding them', async () => {
   const dup = { outputId: 'old1', shortId: 'Old00001', appUrl: 'https://app/media/Old00001', url: 'https://cdn/old.png', objectName: 'u/old.png', role: 'original', ownedBy: 'studio_outputs' }
   const { fetch } = stubFetch([
@@ -766,6 +775,22 @@ test('view sends the frames, the rate, the layout, a sound, a render to read and
   assert.equal(calls[2]?.url, 'https://example.test/api/v1/view?renderId=r1&page=3')
 })
 
+// A comment thread is seen by its id. Break-verified: dropping commentId from the query, or from the continue read, turns this red.
+test('view sends a comment id, and keeps it on the read of a render still running', async () => {
+  const pending = { comment: { id: 'c1' }, rendered: { status: 'pending', readWith: { renderId: 'r1', commentId: 'c1' } } }
+  const done = { comment: { id: 'c1' }, rendered: { status: 'ready', frames: [] } }
+  const { fetch, calls } = stubFetch([
+    { status: 200, body: pending },
+    { status: 200, body: done },
+  ])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  const answer = await client.view({ commentId: 'c1', width: 640, wait: 5 })
+  assert.equal(calls[0]?.url, 'https://example.test/api/v1/view?commentId=c1&wait=5&width=640')
+  assert.match(calls[1]?.url ?? '', /commentId=c1&renderId=r1/)
+  assert.equal((answer.rendered as { status: string }).status, 'ready')
+  assert.equal((answer.comment as { id: string }).id, 'c1')
+})
+
 // Break-verified: dropping the region block from view turns this red.
 test('view sends a region as x,y,width,height', async () => {
   const { fetch, calls } = stubFetch([{ status: 200, body: { context: null, participant: null, participants: [] } }])
@@ -861,6 +886,14 @@ test('deleteProject DELETEs with the confirm=true opt-in', async () => {
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
   await client.deleteProject('p 1')
   assert.equal(calls[0]?.url, 'https://example.test/api/v1/projects/p%201?confirm=true')
+  assert.equal(calls[0]?.init?.method, 'DELETE')
+})
+
+test('deleteExport DELETEs the export with the confirm=true opt-in', async () => {
+  const { fetch, calls } = stubFetch([{ status: 200, body: { success: true } }])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  await client.deleteExport('e 1')
+  assert.equal(calls[0]?.url, 'https://example.test/api/v1/exports/e%201?confirm=true')
   assert.equal(calls[0]?.init?.method, 'DELETE')
 })
 
@@ -1107,6 +1140,7 @@ test('every paged listing sends limit and cursor, never offset, and returns next
     { name: 'getFolder', path: '/api/v1/library/folders/f1', body: { folder: null, items: [] }, call: (c) => c.getFolder('f1', page) },
     { name: 'listCards', path: '/api/v1/cards', body: { cards: [], total: 0, space: { id: 's', name: 'S' } }, call: (c) => c.listCards(page) },
     { name: 'listStyleLibraries', path: '/api/v1/style-libraries', body: { styleLibraries: [] }, call: (c) => c.listStyleLibraries(page) },
+    { name: 'listComments', path: '/api/v1/comments', body: { threads: [] }, call: (c) => c.listComments({ assetType: 'card', id: 'k1', ...page }) },
     { name: 'listContent', path: '/api/v1/content', body: { content: [], total: 0 }, call: (c) => c.listContent(page) },
     { name: 'listBrandKnowledge', path: '/api/v1/brand-kits/k1/knowledge', body: { items: [], total: 0 }, call: (c) => c.listBrandKnowledge('k1', page) },
     { name: 'listTemplates', path: '/api/v1/templates', body: { templates: [] }, call: (c) => c.listTemplates(page) },
@@ -1455,10 +1489,11 @@ test('every sortable listing sends sort and order, and only those names', async 
     { name: 'listProjects', path: '/api/v1/projects', body: { projects: [] }, call: (c) => c.listProjects({ sort: LIST_SORTS.projects[2], order: 'asc' }) },
     { name: 'listSpaces', path: '/api/v1/spaces', body: { spaces: [] }, call: (c) => c.listSpaces({ sort: LIST_SORTS.spaces[2], order: 'asc' }) },
     { name: 'listStyleLibraries', path: '/api/v1/style-libraries', body: { styleLibraries: [] }, call: (c) => c.listStyleLibraries({ sort: LIST_SORTS.styleLibraries[1], order: 'asc' }) },
+    { name: 'listComments', path: '/api/v1/comments', body: { threads: [] }, call: (c) => c.listComments({ assetType: 'card', id: 'k1', sort: LIST_SORTS.comments[1], order: 'asc' }) },
     { name: 'listContent', path: '/api/v1/content', body: { content: [], total: 0 }, call: (c) => c.listContent({ sort: LIST_SORTS.content[2], order: 'asc' }) },
     { name: 'listMedia', path: '/api/v1/media', body: { media: [] }, call: (c) => c.listMedia({ sort: LIST_SORTS.media[2], order: 'asc' }) },
   ]
-  const expected: Record<string, string> = { listCards: 'title', listProjects: 'title', listSpaces: 'cardCount', listStyleLibraries: 'name', listContent: 'publishedAt', listMedia: 'sizeBytes' }
+  const expected: Record<string, string> = { listCards: 'title', listProjects: 'title', listSpaces: 'cardCount', listStyleLibraries: 'name', listComments: LIST_SORTS.comments[1], listContent: 'publishedAt', listMedia: 'sizeBytes' }
   for (const l of listings) {
     const { fetch, calls } = stubFetch([{ status: 200, body: { ...l.body, nextCursor: null } }])
     await l.call(new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' }))
@@ -1504,10 +1539,10 @@ test('listSpaces sends its filters, and spaces carry cardCount', async () => {
 test('space writes send camelCase bodies', async () => {
   const { fetch, calls } = stubFetch([{ status: 201, body: { space: { id: 's1' } } }])
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
-  await client.createSpace({ name: 'N', coverUrl: 'u', coverPosition: { x: 1, y: 2 }, duplicateFrom: 's0' })
-  await client.updateSpace('s1', { coverUrl: null, coverPosition: null })
-  assert.deepEqual(JSON.parse(String(calls[0]!.init?.body)), { name: 'N', coverUrl: 'u', coverPosition: { x: 1, y: 2 }, duplicateFrom: 's0' })
-  assert.deepEqual(JSON.parse(String(calls[1]!.init?.body)), { coverUrl: null, coverPosition: null })
+  await client.createSpace({ name: 'N', coverUrl: 'u', coverCrop: { v: 1, x: 0.1, y: 0.2, width: 0.5, height: 0.5, rotation: 0 }, duplicateFrom: 's0' })
+  await client.updateSpace('s1', { coverUrl: null, coverCrop: null })
+  assert.deepEqual(JSON.parse(String(calls[0]!.init?.body)), { name: 'N', coverUrl: 'u', coverCrop: { v: 1, x: 0.1, y: 0.2, width: 0.5, height: 0.5, rotation: 0 }, duplicateFrom: 's0' })
+  assert.deepEqual(JSON.parse(String(calls[1]!.init?.body)), { coverUrl: null, coverCrop: null })
 })
 
 test('listTrackedAccounts sends camelCase filters and reads trackedAccounts; listConnectedAccounts reads connectedAccounts', async () => {
@@ -1766,7 +1801,7 @@ test('client identity headers and response events', async () => {
 // Style libraries
 // ---------------------------------------------------------------------------
 
-const LIBRARY = { id: 'l1', name: 'brand-motion', description: null, latestVersion: 2, archivedAt: null, createdAt: 'a', updatedAt: 'b' }
+const LIBRARY = { id: 'l1', shortId: 'sl_ab12cd', elementCount: 0, name: 'brand-motion', description: null, latestVersion: 2, archivedAt: null, createdAt: 'a', updatedAt: 'b' }
 
 test('listStyleLibraries sends its filters, sort and paging, and reads the items under styleLibraries', async () => {
   const { fetch, calls } = stubFetch([{ status: 200, body: { styleLibraries: [LIBRARY], nextCursor: 'n1' } }])
@@ -1784,18 +1819,17 @@ test('listStyleLibraries sends its filters, sort and paging, and reads the items
 })
 
 test('getStyleLibrary pages the versions, or reads one version with its code', async () => {
-  const detail = { ...LIBRARY, versions: [], versionsNextCursor: null, pinnedBy: [] }
+  const detail = { ...LIBRARY, versions: [], versionsNextCursor: null, pinnedBy: [], version: null }
   const paged = stubFetch([{ status: 200, body: { styleLibrary: detail } }])
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch: paged.fetch, baseUrl: 'https://example.test' })
   assert.deepEqual(await client.getStyleLibrary('brand motion', { limit: 5, cursor: 'c1' }), detail)
   assert.equal(paged.calls[0]?.url, 'https://example.test/api/v1/style-libraries/brand%20motion?limit=5&cursor=c1')
 
-  const withVersion = { ...LIBRARY, version: { version: 2, notes: null, code: { tokens: 'export const a = 1' } } }
+  const withVersion = { ...LIBRARY, version: { version: 2, notes: null, modules: [{ name: 'tokens', bytes: 18, exports: [{ name: 'a', kind: 'const' }] }], elements: [], code: { tokens: 'export const a = 1' } } }
   const one = stubFetch([{ status: 200, body: { styleLibrary: withVersion } }])
-  const result = await new ContentHero({ apiKey: 'ch_live_test', fetch: one.fetch, baseUrl: 'https://example.test' }).getStyleLibrary('brand-motion', { version: 2, limit: 5 })
-  assert.equal(result.version.code.tokens, 'export const a = 1')
-  // Paging parameters are not read with a version, so none is sent.
-  assert.equal(one.calls[0]?.url, 'https://example.test/api/v1/style-libraries/brand-motion?version=2')
+  const result = await new ContentHero({ apiKey: 'ch_live_test', fetch: one.fetch, baseUrl: 'https://example.test' }).getStyleLibrary('brand-motion', { version: 2, module: 'tokens' })
+  assert.equal(result.version?.code?.tokens, 'export const a = 1')
+  assert.equal(one.calls[0]?.url, 'https://example.test/api/v1/style-libraries/brand-motion?version=2&module=tokens')
 })
 
 test('createStyleLibrary and updateStyleLibrary send only the fields given', async () => {
@@ -2051,4 +2085,57 @@ test('lip sync missing and wrong source refusals preserve server text on both pa
       })
     }
   }
+})
+
+// ---------------------------------------------------------------------------
+// Comments
+// ---------------------------------------------------------------------------
+
+const THREAD = { id: 'm1', assetType: 'project', targetId: 'p1', resolved: false, needsReply: true, addressedTo: [], anchor: null, messages: [], createdAt: 'a' }
+
+test('listComments sends the target, its filters, sort and paging, and nothing it was not asked for', async () => {
+  const { fetch, calls } = stubFetch([{ status: 200, body: { threads: [THREAD], nextCursor: 'n1' } }])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  const page = await client.listComments({ assetType: 'project', id: 'p1', status: 'all', needsReply: true, mentionsMe: false, fromSec: 1.5, toSec: 9, slideId: 's1', sort: LIST_SORTS.comments[0], order: 'desc', limit: 10, cursor: 'c0' })
+  assert.deepEqual(page, { threads: [THREAD], nextCursor: 'n1' })
+  const url = new URL(calls[0]!.url)
+  assert.equal(url.pathname, '/api/v1/comments')
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    assetType: 'project', id: 'p1', status: 'all', needsReply: 'true', mentionsMe: 'false', fromSec: '1.5', toSec: '9', slideId: 's1', sort: LIST_SORTS.comments[0], order: 'desc', limit: '10', cursor: 'c0',
+  })
+  const bare = stubFetch([{ status: 200, body: { threads: [], nextCursor: null } }])
+  await new ContentHero({ apiKey: 'ch_live_test', fetch: bare.fetch, baseUrl: 'https://example.test' }).listComments({ assetType: 'card', id: 'k1' })
+  assert.equal(bare.calls[0]?.url, 'https://example.test/api/v1/comments?assetType=card&id=k1')
+})
+
+test('the comment writes send their bodies to their routes and return the thread', async () => {
+  const { fetch, calls } = stubFetch([
+    { status: 200, body: { thread: THREAD } },
+    { status: 200, body: { thread: THREAD } },
+    { status: 200, body: { thread: THREAD } },
+    { status: 200, body: { thread: THREAD } },
+  ])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  assert.deepEqual(await client.getComment('m 1'), THREAD)
+  assert.deepEqual(await client.createComment({ assetType: 'project', id: 'p1', body: 'Too dark', anchor: { target: 'picture', startSec: 2, x: 0.5, y: 0.5 }, expectedRevision: 3 }), THREAD)
+  assert.deepEqual(await client.replyToComment('m1', { body: 'Brightened', mentions: ['u1'] }), THREAD)
+  assert.deepEqual(await client.resolveComment('m1', { resolved: true, note: 'Done' }), THREAD)
+  const seen = calls.map((c) => ({ method: c.init?.method, path: new URL(c.url).pathname, body: c.init?.body ? JSON.parse(String(c.init.body)) : null }))
+  assert.deepEqual(seen, [
+    { method: 'GET', path: '/api/v1/comments/m%201', body: null },
+    { method: 'POST', path: '/api/v1/comments', body: { assetType: 'project', id: 'p1', body: 'Too dark', anchor: { target: 'picture', startSec: 2, x: 0.5, y: 0.5 }, expectedRevision: 3 } },
+    { method: 'POST', path: '/api/v1/comments/m1/replies', body: { body: 'Brightened', mentions: ['u1'] } },
+    { method: 'PATCH', path: '/api/v1/comments/m1', body: { resolved: true, note: 'Done' } },
+  ])
+})
+
+
+test('reported client identity is sanitized and encoded without changing credentials', async () => {
+  const { fetch, calls } = stubFetch([{ status: 200, body: {} }, { status: 200, body: {} }])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, client: { channel: 'mcp', version: '1', reportedName: 'claude-code\r\n' } })
+  await client.getStatus('one')
+  assert.equal((calls[0]!.init!.headers as Record<string, string>)['X-ContentHero-Agent'], 'claude-code')
+  client.setReportedClientName('AI 🤖')
+  await client.getStatus('two')
+  assert.equal(decodeURIComponent((calls[1]!.init!.headers as Record<string, string>)['X-ContentHero-Agent']!), 'AI 🤖')
 })

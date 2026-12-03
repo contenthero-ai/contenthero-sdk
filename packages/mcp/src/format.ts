@@ -72,10 +72,11 @@ import type {
   StyleLibrary,
   StyleLibraryDetail,
   StyleLibraryListResult,
+  CommentListResult,
+  CommentThread,
   TierList,
   TierListDetail,
   TierListListResult,
-  StyleLibraryWithVersion,
   Generation,
   JobKind,
   JobStatus,
@@ -144,7 +145,7 @@ import type {
   BrandImportOutcome,
   AudioMapAnswer,
   EvidenceSheet,} from '@contenthero/sdk'
-import { ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
+import { ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
 export function text(body: string, isError = false): CallToolResult {
   return { content: [{ type: 'text', text: body }], isError }
@@ -1773,7 +1774,7 @@ export function mediaUploadsResult(outcomes: MediaUploadOutcome[]): CallToolResu
     const { outputId, upload } = o.upload
     if (upload.mode === 'single') {
       // The headers are listed EXPLICITLY rather than described, because this instruction is executed by an
-      // agent. The presigned URL signs the owner in as `x-amz-meta-user_id`, and a PUT missing it is refused with
+      // agent. The presigned URL signs the work facts in as `x-amz-meta-account_id` and `x-amz-meta-created_by`, and a PUT missing it is refused with
       // SignatureDoesNotMatch. Listing them from the server's own answer means a change of storage needs no
       // change here.
       return [
@@ -2017,10 +2018,15 @@ function templateBox(t: TemplateSummary): string {
     : 'full frame'
 }
 
+/** A template's category as shown: its label, with the slug a filter also takes when the two differ. */
+function templateCategoryText(t: TemplateSummary): string {
+  return t.categoryLabel && t.categoryLabel !== t.category ? `${t.categoryLabel} (category ${t.category})` : t.category
+}
+
 /** One template in a line: what it is, whose, its version and its size. */
 function templateLine(t: TemplateSummary): string {
-  const whose = t.scope === 'system' ? 'ContentHero' : 'yours'
-  return `${t.name} (id ${t.id}) | ${t.kind} | ${t.category} | ${whose} | version ${t.version} | ${templateBox(t)}${t.archivedAt ? ' | archived' : ''}`
+  const whose = t.scope === 'system' ? 'ContentHero' : t.scope === 'style' ? 'a style library' : 'yours'
+  return `${t.name} (id ${t.id}) | ${t.kind} | ${templateCategoryText(t)} | ${whose} | version ${t.version} | ${templateBox(t)}${t.archivedAt ? ' | archived' : ''}`
 }
 
 /** A page of templates, and how to get the next. */
@@ -2076,7 +2082,8 @@ export function templateDeletedResult(id: string): CallToolResult {
 function styleLibraryLine(l: StyleLibrary): string {
   const bits = [
     `id ${l.id}`,
-    l.latestVersion === null ? 'no version yet' : `version ${l.latestVersion}`,
+    `short id ${l.shortId}`,
+    l.latestVersion === null ? 'no version yet' : `version ${l.latestVersion}, ${l.elementCount} element(s)`,
     `updated ${l.updatedAt}`,
     ...(l.archivedAt ? ['ARCHIVED'] : []),
   ]
@@ -2089,30 +2096,30 @@ export function styleLibraryListResult({ styleLibraries, nextCursor }: StyleLibr
   return text(lines([`${styleLibraries.length} style library(ies):`, ...styleLibraries.map(styleLibraryLine), moreLine(nextCursor)]))
 }
 
-/** One style library with its versions (newest first) and the projects that pin it, or one version with its code. */
-export function styleLibraryResult(l: StyleLibraryDetail | StyleLibraryWithVersion): CallToolResult {
-  if ('versions' in l) {
-    return text(
-      lines([
-        styleLibraryLine(l),
-        ...(l.versions.length
-          ? [
-              'Versions, newest first:',
-              ...l.versions.map(
-                (v) => `  - version ${v.version} (${v.createdAt}): ${v.notes ?? 'no notes'} | modules: ${v.modules.map((m) => `${m.name} (${m.bytes} bytes)`).join(', ') || 'none'}`,
-              ),
-            ]
-          : ['No version published.']),
-        moreLine(l.versionsNextCursor),
-        l.pinnedBy.length ? `Pinned by: ${l.pinnedBy.map((p) => `${p.title ?? p.projectId} (id ${p.projectId}, version ${p.version})`).join('; ')}` : 'Pinned by no project.',
-      ]),
-    )
-  }
+/** One style library with its versions (newest first), the projects that pin it, and the version the read selected as a manifest. */
+export function styleLibraryResult(l: StyleLibraryDetail): CallToolResult {
   const v = l.version
   return text(
     lines([
-      `${l.name} (id ${l.id}), version ${v.version}${v.notes ? `: ${v.notes}` : ''}`,
-      ...Object.entries(v.code).map(([name, code]) => `module ${name}:\n\`\`\`tsx\n${code}\n\`\`\``),
+      styleLibraryLine(l),
+      ...(l.versions.length
+        ? [
+            'Versions, newest first:',
+            ...l.versions.map(
+              (x) => `  - version ${x.version} (${x.createdAt}): ${x.notes ?? 'no notes'} | modules: ${x.modules.map((m) => `${m.name} (${m.bytes} bytes)`).join(', ') || 'none'}`,
+            ),
+          ]
+        : ['No version published.']),
+      moreLine(l.versionsNextCursor),
+      l.pinnedBy.length ? `Pinned by: ${l.pinnedBy.map((p) => `${p.title ?? p.projectId} (id ${p.projectId}, version ${p.version})`).join('; ')}` : 'Pinned by no project.',
+      ...(v
+        ? [
+            `Version ${v.version} manifest:`,
+            ...v.modules.map((m) => `  - module ${m.name} (${m.bytes} bytes) exports: ${m.exports.map((e) => e.name).join(', ') || 'none'}`),
+            ...(v.elements.length ? [`  elements: ${v.elements.map((e) => `${e.name} (${e.kind})`).join(', ')}`] : ['  elements: none']),
+            ...Object.entries(v.code ?? {}).map(([name, code]) => `module ${name}:\n\`\`\`tsx\n${code}\n\`\`\``),
+          ]
+        : []),
     ]),
   )
 }
@@ -2120,6 +2127,19 @@ export function styleLibraryResult(l: StyleLibraryDetail | StyleLibraryWithVersi
 /** A write's confirmation: the style library and the version it now stands at. */
 export function styleLibraryWrittenResult(verb: string, l: StyleLibrary): CallToolResult {
   return text(`${verb} style library "${l.name}" (id ${l.id}), ${l.latestVersion === null ? 'no version published' : `latest version ${l.latestVersion}`}.`)
+}
+
+// -- comments -----------------------------------------------------------------
+
+/** A page of comment threads, and how to get the next. */
+export function commentListResult({ threads, nextCursor }: CommentListResult): CallToolResult {
+  if (!threads.length) return text('No comment threads found.')
+  return text(lines([`${threads.length} comment thread(s):`, ...threads.flatMap(describeCommentThread), moreLine(nextCursor)]))
+}
+
+/** The thread a write left behind, in full, so the caller sees what the thread now says. */
+export function commentWrittenResult(verb: string, thread: CommentThread): CallToolResult {
+  return text(lines([`${verb} thread ${thread.id}.`, ...describeCommentThread(thread)]))
 }
 
 // -- models (discovery catalog) -----------------------------------------------
@@ -2390,6 +2410,7 @@ export function cardResult(p: CardDetail): CallToolResult {
       p.publishUrl ? `publish url: ${p.publishUrl}` : null,
       p.blogSlug ? `blog slug: ${p.blogSlug}` : null,
       p.notes ? `notes: ${p.notes}` : null,
+      p.commentSummary ?? null,
       /**
        * ⭐⭐⭐ **PRINTED UNCONDITIONALLY, INCLUDING AT 0, BECAUSE IT IS AN INPUT TO THE NEXT CALL.**
        *
@@ -3081,6 +3102,7 @@ const PROJECT_DETAIL_EXPOSURE = {
   shareUrl: 'rendered',
   shareId: 'omitted: shareUrl carries it',
   styleLibraries: 'rendered',
+  commentSummary: 'rendered',
 } satisfies Record<keyof ProjectDetail, string>
 void PROJECT_DETAIL_EXPOSURE
 
@@ -3128,6 +3150,7 @@ export function projectDetailResult(p: ProjectDetail | ProjectParts): CallToolRe
       // An agent asked to keep a design on-brand otherwise has no way to know WHICH kit this project is
       // linked to: it can list kits, but not resolve the association.
       (p.brandKitId ? `Brand kit: ${p.brandKitId} (read it with get_brand_kit).\n` : '') +
+      (p.commentSummary ? `${p.commentSummary}\n` : '') +
       (describeProjectShareLink(p.shareUrl) ? `${describeProjectShareLink(p.shareUrl)}\n` : '') +
       (p.groups?.length
         ? `Groups: ${p.groups
@@ -3488,6 +3511,11 @@ function mainTrackIdOf(p: ProjectDetail): string | null {
 /** Confirmation of a permanent delete. */
 export function projectDeletedResult(projectId: string): CallToolResult {
   return text(`Permanently deleted project ${projectId}. This cannot be undone.`)
+}
+
+/** delete_export's answer: the export is gone for good, and the project it came from is unchanged. */
+export function exportDeletedResult(exportId: string): CallToolResult {
+  return text(`Permanently deleted export ${exportId}. This cannot be undone; the project is unchanged.`)
 }
 
 /**

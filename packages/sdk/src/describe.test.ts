@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { NEWER_FORMAT_LINE, describeModulesIndex, describeAudioFacts, describeContentVideoWindow, contentVideosPending, describeVideoCostDetail, describeAudioMap, describeAudioMapSummary, describeAudioMapWindow, describePicturePart, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, describeContentVideo, describeCrop, describeDocumentFindings, describeStyleLibraryPins, describeEmptyReason, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeEditorOps, describeExportLoudness, describeLoudness, describeRenderFailure, describeRenderProgress, describeAdjusted, describeScope, describeSoundMeasurement, describeSourceSound, withExportLoudness } from './describe.js'
-import type { ApplyEditorOpsResult } from './types.js'
+import { describeCommentThread, NEWER_FORMAT_LINE, describeModulesIndex, describeAudioFacts, describeContentVideoWindow, contentVideosPending, describeVideoCostDetail, describeAudioMap, describeAudioMapSummary, describeAudioMapWindow, describePicturePart, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, describeContentVideo, describeCrop, describeDocumentFindings, describeStyleLibraryPins, describeEmptyReason, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeEditorOps, describeExportLoudness, describeLoudness, describeRenderFailure, describeRenderProgress, describeAdjusted, describeScope, describeSoundMeasurement, describeSourceSound, withExportLoudness } from './describe.js'
+import type { CommentThread, ApplyEditorOpsResult } from './types.js'
 
 /**
  * The words the MCP and the CLI share for a read's scope and a render's failure. One copy each, so the two surfaces
@@ -483,6 +483,9 @@ test('an edit names what it left wrong in the project, a line per finding, in th
     '  - info in @project/old: no clip imports it',
   ])
   assert.deepEqual(describeDocumentFindings(undefined, 'Heading:'), [])
+  const pinned = { subject: { styleLibrary: 'brand' }, severity: 'info' as const, code: 'unused-style-library', message: 'no clip imports a module of it', source: 'reference' as const }
+  // Break-verified: reading a style-library subject as a track turns this into "info in undefined".
+  assert.deepEqual(describeDocumentFindings([pinned], 'Heading:'), ['Heading:', '  - info in @style/brand: no clip imports a module of it'])
   const text = describeEditorOps({ revision: 3, results: [{ op: 'set_project_module', ok: true }], documentWarnings: [warning] } as never)
   assert.match(text, /\n {2}- warning in c1, line 4: /)
 })
@@ -681,4 +684,44 @@ test('describePromptReferenceTags lists the tag of each input that has one, with
     ['@image_N (up to 10)', '@first_frame'],
   )
   assert.deepEqual(describePromptReferenceTags(undefined), [])
+})
+
+for (const [authorUserId, authorApiKeyId, identity] of [
+  ['u1', null, 'user u1'],
+  [null, 'k1', 'API key k1'],
+  [null, null, 'former member'],
+  ['u1', 'k1', 'user u1'],
+] as const) {
+  test(`comment thread identifies ${identity} with user ${authorUserId} and key ${authorApiKeyId}`, () => {
+    const thread: CommentThread = {
+      id: 't1', assetType: 'project', targetId: 'p1', resolved: false, resolvedAt: null, resolvedByUserId: null, needsReply: true,
+      addressedTo: [], anchor: null, createdAt: '2026-12-03T00:00:00Z',
+      messages: [{
+        id: 'm1', body: 'Review this', authorUserId, authorApiKeyId, authorName: 'Writer',
+        authorPhotoUrl: null, writtenByAgent: authorApiKeyId ? 'connector' : null,
+        mentions: [], createdAt: '2026-12-03T00:00:00Z', editedAt: null, deleted: false,
+      }],
+    }
+    const line = describeCommentThread(thread).at(-1)!
+    assert.ok(line.includes(`(${identity}, 2026-12-03T00:00:00Z)`), line)
+    assert.ok(line.includes('Review this'), line)
+    assert.ok(line.includes('Writer'), line)
+    assert.ok(!line.includes('via an agent'), line)
+  })
+}
+
+test('comment descriptions use the resolved product and person while retaining the owning key id', () => {
+  const thread: CommentThread = {
+    id: 't1', assetType: 'card', targetId: 'c1', resolved: false, resolvedAt: null, resolvedByUserId: null,
+    resolvedByApiKeyId: null, needsReply: false, addressedTo: [], anchor: null, createdAt: '2026-12-03T00:00:00Z',
+    messages: [{ id: 'm1', body: 'Reviewed', authorUserId: null, authorApiKeyId: 'k1', authorName: 'Codex',
+      authorPhotoUrl: null, writtenByAgent: 'connector', mentions: [], createdAt: '2026-12-03T00:00:00Z', editedAt: null, deleted: false,
+      authorIdentity: { name: 'Codex', photoUrl: null, agent: true, brandKey: 'codex',
+        tooltipLabel: "Codex via Ana", participantKey: 'agent:codex:u1' },
+    }],
+  }
+  const text = describeCommentThread(thread).join('\n')
+  assert.ok(text.includes("Codex via Ana"), text)
+  assert.ok(text.includes('API key k1'), text)
+  assert.ok(!text.includes('via an agent'), text)
 })

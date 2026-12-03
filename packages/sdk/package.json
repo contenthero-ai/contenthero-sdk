@@ -1,6 +1,6 @@
 {
   "name": "@contenthero/sdk",
-  "version": "0.4.56",
+  "version": "0.4.57",
   "description": "Official ContentHero SDK. Programmatic media generation (image, video, audio) on the ContentHero Studio API. The shared kernel the ContentHero MCP and CLI sit on.",
   "type": "module",
   "main": "./dist/index.js",
@@ -8,11 +8,18 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./comment-author": {
+      "types": "./dist/comment-author.d.ts",
+      "import": "./dist/comment-author.js",
+      "default": "./dist/comment-author.js"
     },
     "./credentials": {
       "types": "./dist/credentials.d.ts",
-      "import": "./dist/credentials.js"
+      "import": "./dist/credentials.js",
+      "default": "./dist/credentials.js"
     }
   },
   "files": [

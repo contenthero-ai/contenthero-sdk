@@ -461,6 +461,7 @@ function fakeClient(overrides = {}) {
     view: async (input) => ({ live: { context: { surface: 'canvas', focusedSlideId: 's1', selectedLayerIds: ['l1'], snapshotUrl: 'https://x/snap.webp' }, participant: { userId: 'u1', sessionId: 'sess', surface: 'canvas', projectId: input?.projectId ?? 'p1', cardId: null, updatedAt: '2026-07-12T00:00:00Z' }, participants: [{ userId: 'u1', sessionId: 'sess', surface: 'canvas', projectId: 'p1', cardId: null, updatedAt: '2026-07-12T00:00:00Z' }] } }),
     createProject: async (input) => ({ id: 'new1', type: input.type ?? 'editor', kind: input.type ?? 'editor', title: input.title ?? 'Untitled', orientation: input.orientation ?? '16:9', width: 1920, height: 1080, thumbnailUrl: null, isArchived: false, isFavorited: false, createdAt: null, updatedAt: null, surface: input.type ?? 'editor', revision: 0, state: {}, assetReferences: [], brandKitId: null, exportedCardId: null, exportedUrl: null, shareId: null, favoritedAt: null, archivedAt: null }),
     deleteProject: async () => {},
+    deleteExport: async () => {},
     importProject: async (input) => ({ id: 'imp1', type: 'canvas', kind: 'canvas', title: input.title ?? 'Imported deck', orientation: '16:9', width: 1920, height: 1080, thumbnailUrl: null, isArchived: false, isFavorited: false, createdAt: null, updatedAt: null, surface: 'canvas', revision: 0, state: { slides: [] }, assetReferences: [], brandKitId: null, exportedCardId: null, exportedUrl: null, shareId: null, favoritedAt: null, archivedAt: null }),
     getLayerTypes: async () => ({ projectType: 'canvas', surface: 'canvas', description: 'canvas types', sharedProps: { base: [], transform: [], decoration: [], adjust: [] }, layerTypes: [{ type: 'text', description: 'text', props: [{ name: 'text', type: 'string' }], supports: ['transform'] }] }),
     getCodeGuide: async () => ({ version: 'abc12345', markdown: "# Writing a clip's code\n\nA clip's code is a React component.\n", compositionLongestEdge: 960, maxCodeBytes: 524288, modules: [], noImportNeeded: [], notAvailable: [], clockCalls: [], brandProps: [], examples: [] }),
@@ -533,10 +534,11 @@ test('every tool input parameter is camelCase', async () => {
  * it is: `favorite` and `archive` are exactly that, and renaming their `id` would be wrong. On a
  * single-resource tool it is a missed opportunity to be unambiguous, and it is how `delete_element`
  * ended up taking `id` while its five sibling deletes each took a named one. `download` is universal too: its id
- * names a media item of any kind or an export, as the server reads it.
+ * names a media item of any kind or an export, as the server reads it. `list_comments` and `comment` name a project or a card by
+ * `assetType`, so their `id` is universal too.
  */
 test('single-resource tools name their id parameter after the resource', async () => {
-  const UNIVERSAL = new Set(['favorite', 'archive', 'share', 'download'])
+  const UNIVERSAL = new Set(['favorite', 'archive', 'share', 'download', 'list_comments', 'comment'])
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
   const offenders = tools
@@ -4403,6 +4405,15 @@ test('delete_project requires confirm:true and reports the permanent delete', as
   assert.match((ok.content[0]).text, /Permanently deleted project p1/)
 })
 
+test('delete_export requires confirm:true and reports the permanent delete', async () => {
+  const mcp = await connect(fakeClient())
+  const missing = await mcp.callTool({ name: 'delete_export', arguments: { exportId: 'e1' } })
+  assert.ok(missing.isError)
+  const ok = await mcp.callTool({ name: 'delete_export', arguments: { exportId: 'e1', confirm: true } })
+  assert.ok(!ok.isError)
+  assert.match((ok.content[0]).text, /Permanently deleted export e1/)
+})
+
 test('update_timeline applies ops and reports the new revision', async () => {
   const mcp = await connect(fakeClient())
   const res = await mcp.callTool({
@@ -5641,7 +5652,7 @@ test('every paged listing forwards limit and cursor, refuses offset, and ends wi
     list_brand_knowledge: { method: 'listBrandKnowledge', args: { brandKitId: 'k1' }, page: await base.listBrandKnowledge() },
     list_templates: { method: 'listTemplates', args: {}, page: { templates: [template] } },
     list_projects: { method: 'listProjects', args: {}, page: { projects: (await base.listProjects()).projects } },
-    list_style_libraries: { method: 'listStyleLibraries', args: {}, page: { styleLibraries: [{ id: 's1', name: 'kit', description: null, latestVersion: 1, archivedAt: null, createdAt: 'c', updatedAt: 'u' }] } },
+    list_style_libraries: { method: 'listStyleLibraries', args: {}, page: { styleLibraries: [{ id: 's1', name: 'kit', description: null, shortId: 'sl_kit', elementCount: 0, latestVersion: 1, archivedAt: null, createdAt: 'c', updatedAt: 'u' }] } },
   }
   for (const [tool, { method, args, page }] of Object.entries(pages)) {
     for (const nextCursor of ['next-9', null]) {
@@ -5666,18 +5677,19 @@ test('every paged listing forwards limit and cursor, refuses offset, and ends wi
  * is archived with the archive tool and never deleted, and a project's pins print under get_project.
  */
 test('the style library tools are filed with the editor, use the approved texts, and reach the SDK methods', async () => {
-  const lib = { id: 's1', name: 'motion', description: 'Shared motion', latestVersion: 2, archivedAt: null, createdAt: 'c', updatedAt: '2026-10-19T00:00:00Z' }
+  const lib = { id: 's1', name: 'motion', description: 'Shared motion', shortId: 'sl_ab12cd', elementCount: 2, latestVersion: 2, archivedAt: null, createdAt: 'c', updatedAt: '2026-10-19T00:00:00Z' }
   const detail = {
     ...lib,
     versions: [{ version: 2, notes: 'faster', contentHash: 'h', modules: [{ name: 'ease', bytes: 12 }], createdAt: 'c2', createdBy: null, sourceProjectId: null, sourceRevision: null }],
     versionsNextCursor: 'v-2',
     pinnedBy: [{ projectId: 'p1', title: 'Edit', version: 1 }],
+    version: null,
   }
   const calls = []
   const mcp = await connect(
     fakeClient({
       listStyleLibraries: async (o) => (calls.push(`list ${JSON.stringify(o)}`), { styleLibraries: [lib], nextCursor: null }),
-      getStyleLibrary: async (n, o) => (calls.push(`get ${n} ${JSON.stringify(o)}`), o?.version ? { ...lib, version: { ...detail.versions[0], code: { ease: 'export const ease = 1' } } } : detail),
+      getStyleLibrary: async (n, o) => (calls.push(`get ${n} ${JSON.stringify(o)}`), o?.version ? { ...detail, version: { ...detail.versions[0], modules: [{ name: 'ease', bytes: 12, exports: [{ name: 'ease', kind: 'const' }] }], elements: [], code: { ease: 'export const ease = 1' } } } : detail),
       createStyleLibrary: async (r) => (calls.push(`create ${JSON.stringify(r)}`), lib),
       updateStyleLibrary: async (n, r) => (calls.push(`update ${n} ${JSON.stringify(r)}`), lib),
     }),
@@ -5693,16 +5705,16 @@ test('the style library tools are filed with the editor, use the approved texts,
   assert.match(archiveTool.description, /template, style_library\)/)
 
   const listed = await mcp.callTool({ name: 'list_style_libraries', arguments: { archived: true, search: 'mo', sort: 'name', order: 'asc' } })
-  assert.match(listed.content[0].text, /^1 style library\(ies\):\n- motion \(id s1, version 2, updated 2026-10-19T00:00:00Z\): Shared motion/)
+  assert.match(listed.content[0].text, /^1 style library\(ies\):\n- motion \(id s1, short id sl_ab12cd, version 2, 2 element\(s\), updated 2026-10-19T00:00:00Z\): Shared motion/)
   assert.ok((await mcp.callTool({ name: 'list_style_libraries', arguments: { sort: 'createdAt' } })).isError)
-  const got = await mcp.callTool({ name: 'get_style_library', arguments: { name: 'motion', limit: 3 } })
+  const got = await mcp.callTool({ name: 'get_style_library', arguments: { styleLibraryId: 'motion', limit: 3 } })
   assert.match(got.content[0].text, /version 2 \(c2\): faster \| modules: ease \(12 bytes\)\nMore: pass cursor "v-2"\./)
   assert.match(got.content[0].text, /Pinned by: Edit \(id p1, version 1\)/)
-  const one = await mcp.callTool({ name: 'get_style_library', arguments: { name: 'motion', version: 2 } })
+  const one = await mcp.callTool({ name: 'get_style_library', arguments: { styleLibraryId: 'motion', version: 2 } })
   assert.match(one.content[0].text, /module ease:\n```tsx\nexport const ease = 1\n```/)
   const made = await mcp.callTool({ name: 'create_style_library', arguments: { name: 'motion', modules: { ease: { code: 'x' } }, notes: 'first' } })
   assert.equal(made.content[0].text, 'Created style library "motion" (id s1), latest version 2.')
-  await mcp.callTool({ name: 'update_style_library', arguments: { name: 'motion', description: null, baseVersion: 2, modules: { ease: null }, fromProject: { projectId: 'p1', modules: ['a'], revision: 4 } } })
+  await mcp.callTool({ name: 'update_style_library', arguments: { styleLibraryId: 'motion', description: null, baseVersion: 2, modules: { ease: null }, fromProject: { projectId: 'p1', modules: ['a'], revision: 4 } } })
 
   assert.deepEqual(calls, [
     `list ${JSON.stringify({ archived: true, order: 'asc', search: 'mo', sort: 'name' })}`,
@@ -6728,4 +6740,77 @@ test('lip sync discovery prints the declared visual source on list and detail', 
       }
     }
   } finally { await mcp.close() }
+})
+
+/**
+ * COMMENTS: two tools filed with the library, on the comment SDK methods, in the approved words. A comment is never
+ * deleted, an action says what the write does, and each action refuses the inputs it cannot work without.
+ */
+test('the comment tools are filed with the library, use the approved texts, and reach the SDK methods', async () => {
+  const thread = {
+    id: 'm1', assetType: 'project', targetId: 'p1', resolved: false, resolvedAt: null, resolvedByUserId: null, needsReply: true, addressedTo: ['u2'],
+    anchor: { target: 'picture', startSec: 2.5, endSec: 2.5, startFrame: 75, endFrame: 75, slideId: null, x: 0.3, y: 0.4, w: 0, h: 0, trackId: null, clipIdsThen: ['c1'], clipIdsNow: ['c1', 'c2'], revisionThen: 7 },
+    messages: [{ id: 'm1', body: 'Too dark', authorUserId: 'u1', authorName: 'Ana', authorPhotoUrl: null, writtenByAgent: null, mentions: ['u2'], createdAt: 't1', editedAt: null, deleted: false }],
+    createdAt: 't1',
+  }
+  const calls = []
+  const mcp = await connect(
+    fakeClient({
+      listComments: async (o) => (calls.push(`list ${JSON.stringify(o)}`), { threads: [thread], nextCursor: 'k-2' }),
+      createComment: async (r) => (calls.push(`create ${JSON.stringify(r)}`), thread),
+      replyToComment: async (id, r) => (calls.push(`reply ${id} ${JSON.stringify(r)}`), thread),
+      resolveComment: async (id, r) => (calls.push(`resolve ${id} ${JSON.stringify(r)}`), thread),
+    }),
+  )
+  const media = TOOL_GROUPS.find((g) => g.slug === 'media')
+  assert.deepEqual(['list_comments', 'comment'].filter((n) => !media.tools.includes(n)), [])
+  const { tools } = await mcp.listTools()
+  for (const n of ['list_comments', 'comment']) assert.equal(tools.find((t) => t.name === n).description, toolDescription(n as 'comment', 'mcp'))
+  assert.ok(!tools.some((t) => t.name === 'delete_comment'))
+  assert.equal(tools.find((t) => t.name === 'list_comments').annotations.readOnlyHint, true)
+  assert.equal(tools.find((t) => t.name === 'comment').annotations.idempotentHint, false)
+
+  const listed = await mcp.callTool({ name: 'list_comments', arguments: { assetType: 'project', id: 'p1', needsReply: true, sort: 'createdAt', limit: 5 } })
+  const text = listed.content[0].text
+  assert.match(text, /^1 comment thread\(s\):\nThread m1 on project p1 \(open, needs a reply\)/)
+  assert.match(text, /addressed to: u2/)
+  assert.match(text, /pin at 30%, 40%/)
+  assert.match(text, /clips then: c1; clips now: c1, c2/)
+  assert.match(text, /Ana \(user u1, t1\) \[names u2\]: Too dark/)
+  assert.match(text, /More: pass cursor "k-2"\./)
+  assert.ok((await mcp.callTool({ name: 'list_comments', arguments: { assetType: 'support_request', id: 'x' } })).isError)
+
+  assert.match((await mcp.callTool({ name: 'comment', arguments: { action: 'create', assetType: 'project', id: 'p1', body: 'Too dark', anchor: { target: 'picture', startSec: 2.5, x: 0.3, y: 0.4 }, expectedRevision: 7 } })).content[0].text, /^Started thread m1\./)
+  assert.match((await mcp.callTool({ name: 'comment', arguments: { action: 'reply', commentId: 'm1', body: 'Brightened', mentions: ['u1'] } })).content[0].text, /^Replied to thread m1\./)
+  assert.match((await mcp.callTool({ name: 'comment', arguments: { action: 'resolve', commentId: 'm1', note: 'Done' } })).content[0].text, /^Resolved thread m1\./)
+  assert.match((await mcp.callTool({ name: 'comment', arguments: { action: 'reopen', commentId: 'm1' } })).content[0].text, /^Reopened thread m1\./)
+
+  for (const bad of [{ action: 'create', assetType: 'card', id: 'c1' }, { action: 'reply', body: 'x' }, { action: 'resolve' }, { action: 'reopen' }, { action: 'delete', commentId: 'm1' }]) {
+    assert.ok((await mcp.callTool({ name: 'comment', arguments: bad })).isError, JSON.stringify(bad))
+  }
+
+  assert.deepEqual(calls, [
+    `list ${JSON.stringify({ assetType: 'project', id: 'p1', limit: 5, needsReply: true, sort: 'createdAt' })}`,
+    `create ${JSON.stringify({ anchor: { startSec: 2.5, target: 'picture', x: 0.3, y: 0.4 }, assetType: 'project', body: 'Too dark', expectedRevision: 7, id: 'p1' })}`,
+    `reply m1 ${JSON.stringify({ body: 'Brightened', mentions: ['u1'] })}`,
+    `resolve m1 ${JSON.stringify({ resolved: true, note: 'Done' })}`,
+    `resolve m1 ${JSON.stringify({ resolved: false })}`,
+  ])
+})
+
+
+test('MCP forwards initialize clientInfo.name through the SDK on tool requests', async () => {
+  let reported: string | undefined
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch: async (_url, init) => {
+    reported = (init?.headers as Record<string, string>)['X-ContentHero-Agent']
+    return new Response(JSON.stringify({ id: 'account' }), { status: 200 })
+  } })
+  const server = await buildServer({ getClient: (reportedName) => client.setReportedClientName(reportedName) })
+  const [ct, st] = InMemoryTransport.createLinkedPair()
+  const mcp = new Client({ name: 'codex-mcp-client', version: '1' })
+  try {
+    await Promise.all([server.connect(st), mcp.connect(ct)])
+    await mcp.callTool({ name: 'get_account', arguments: {} })
+    assert.equal(reported, 'codex-mcp-client')
+  } finally { await mcp.close(); await server.close() }
 })

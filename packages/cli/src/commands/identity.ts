@@ -13,11 +13,11 @@
  */
 
 import type { Command } from 'commander'
-import type { Avatar, AvatarListResult, Voice, VoiceListResult } from '@contenthero/sdk'
+import type { Avatar, AvatarListResult, CropValue, Voice, VoiceListResult } from '@contenthero/sdk'
 import { optionFromContract } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { costRows, emit, keyValues, table, linkRow, displayId, statusCommand, withMore } from '../output.js'
-import { collect, placementFrom, toJson, withPageFlags, withPlacementFlags } from '../args.js'
+import { collect, cropFlag, cropFrom, placementFrom, toJson, withPageFlags, withPlacementFlags } from '../args.js'
 
 export function registerIdentity(program: Command): void {
   const avatar = program.command('avatar').description("Manage the account's avatars")
@@ -140,7 +140,8 @@ export function registerIdentity(program: Command): void {
       .option('--name <name>', 'new name, at least 3 characters')
       .option('--description <text>', optionFromContract('update_avatar', 'description').description)
       .option('--default-look <lookId>', "look to make the default (also becomes the profile photo)")
-      .option('--voice <voiceId>', 'default voice id, or "none" to clear it'),
+      .option('--voice <voiceId>', 'default voice id, or "none" to clear it')
+      .option('--image-crop <json>', ...cropFlag('update_avatar', 'imageCrop')),
   )
     .action(async (id: string, opts: Record<string, unknown>, command: Command) => {
       const { client, ctx } = makeClient(command)
@@ -153,6 +154,7 @@ export function registerIdentity(program: Command): void {
         ...(opts.voice !== undefined
           ? { defaultVoiceId: opts.voice === 'none' ? null : (opts.voice as string) }
           : {}),
+        ...(opts.imageCrop !== undefined ? { imageCrop: cropFrom(opts.imageCrop) as CropValue | null } : {}),
         ...placementFrom(opts),
       })
       emit(result, ctx, () => `Updated ${result.avatar.name} (${result.avatar.id}).`)

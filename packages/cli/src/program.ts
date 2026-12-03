@@ -16,6 +16,7 @@ import { registerModel } from './commands/model.js'
 import { registerTag } from './commands/tag.js'
 import { registerKlingElement } from './commands/kling-element.js'
 import { registerTemplate } from './commands/template.js'
+import { registerComments } from './commands/comments.js'
 import { registerStyleLibrary } from './commands/style-library.js'
 import { registerTierList } from './commands/tier-list.js'
 import { registerGenerate } from './commands/generate.js'
@@ -64,6 +65,7 @@ export function buildProgram(): Command {
   registerKlingElement(program)
   registerTemplate(program)
   registerStyleLibrary(program)
+  registerComments(program)
   registerTierList(program)
   registerGenerate(program)
   registerAudio(program)

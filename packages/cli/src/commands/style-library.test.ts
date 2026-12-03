@@ -77,6 +77,12 @@ test('style-library create reads module code from files and sends the publish so
   const fromProject = await run('style-library', 'create', 'motion', '--from-project', 'p1', '--project-module', 'a', '--project-module', 'b', '--project-revision', '4')
   assert.deepEqual(fromProject.body, { name: 'motion', fromProject: { projectId: 'p1', modules: ['a', 'b'], revision: 4 } })
 
+  const manifest = fileWith('elements.json', '[{"kind":"transition","name":"soft-fade","title":"Soft Fade","module":"ease","export":"ease","description":"d","tags":[],"family":"opacity"}]')
+  const withElements = await run('style-library', 'create', 'motion', '--module', `ease=${code}`, '--elements', manifest)
+  assert.deepEqual((withElements.body as { elements: Array<{ name: string }> }).elements.map((e) => e.name), ['soft-fade'])
+  const cleared = await run('style-library', 'create', 'motion', '--elements', fileWith('none.json', '[]'))
+  assert.deepEqual(cleared.body, { name: 'motion', elements: [] })
+
   const bare = await run('style-library', 'create', 'motion')
   assert.deepEqual(bare.body, { name: 'motion' })
 

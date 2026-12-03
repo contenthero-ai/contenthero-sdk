@@ -507,3 +507,55 @@ test('project get --modules-index sends modulesIndex', async () => {
   assert.equal(seen.length, 1)
   assert.equal(seen[0].query.get('modulesIndex'), 'true')
 })
+
+/**
+ * Crop flags: every crop input of the MCP tools is one flag shape (`--cover-crop`, `--image-crop`), a JSON crop value
+ * or `null`, checked against the contract's own declaration before a request is made.
+ */
+const CROP = { v: 1, x: 0.1, y: 0.2, width: 0.5, height: 0.4, rotation: 90 }
+
+test('--cover-crop and --image-crop reach the wire on every command that frames a picture', async () => {
+  const json = JSON.stringify(CROP)
+  const cases: Array<{ args: string[]; method: string; field: string }> = [
+    { args: ['card', 'create', 'T', '--platform', 'instagram', '--cover-crop', json], method: 'POST', field: 'coverCrop' },
+    { args: ['card', 'update', 'c1', '--cover-crop', json], method: 'PATCH', field: 'coverCrop' },
+    { args: ['space', 'create', 'S', '--cover-crop', json], method: 'POST', field: 'coverCrop' },
+    { args: ['space', 'update', 's1', '--cover-crop', json], method: 'PATCH', field: 'coverCrop' },
+    { args: ['avatar', 'update', 'a1', '--image-crop', json], method: 'PATCH', field: 'imageCrop' },
+  ]
+  for (const c of cases) {
+    const r = await run(...c.args)
+    assert.equal(r.method, c.method, c.args.join(' '))
+    assert.deepEqual(r.body?.[c.field], CROP, c.args.join(' '))
+  }
+})
+
+test('a crop flag given null or a clear word sends null, and omitted sends nothing', async () => {
+  for (const word of ['null', 'clear', 'none']) {
+    const r = await run('space', 'update', 's1', '--cover-crop', word)
+    assert.equal(r.body?.coverCrop, null, word)
+  }
+  const r = await run('space', 'update', 's1', '--name', 'N')
+  assert.ok(!r.body || !('coverCrop' in r.body))
+})
+
+test('a malformed crop is refused before any request', async () => {
+  for (const bad of [
+    'not json',
+    '[]',
+    JSON.stringify({ ...CROP, v: 2 }),
+    JSON.stringify({ ...CROP, rotation: 45 }),
+    JSON.stringify({ ...CROP, x: 2 }),
+    JSON.stringify({ ...CROP, width: 0 }),
+    JSON.stringify({ ...CROP, extra: 1 }),
+    JSON.stringify({ v: 1, x: 0, y: 0, width: 1, height: 1 }),
+  ]) {
+    seen.length = 0
+    await assert.rejects(
+      buildProgram().parseAsync(['--api-key', 'k', '--base-url', baseUrl, '--json', 'card', 'update', 'c1', '--cover-crop', bad], { from: 'user' }),
+      undefined,
+      bad,
+    )
+    assert.equal(seen.length, 0, `no request for: ${bad}`)
+  }
+})

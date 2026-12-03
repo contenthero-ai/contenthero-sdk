@@ -16,6 +16,7 @@ import { ContentHero } from '@contenthero/sdk'
 import type { Command } from 'commander'
 import { readConfig, readCredential } from './config.js'
 import { CliError, EXIT, observeAnswers } from './errors.js'
+import { drivingAgentName } from './agent-identity.js'
 import { CLI_VERSION } from './version.js'
 
 /** Where the active key came from (for diagnostics, never the key itself). */
@@ -102,7 +103,7 @@ export function makeClient(command: Command): { client: ContentHero; ctx: Contex
     baseUrl: ctx.baseUrl,
     // Tag spends from the CLI as the 'cli' transport channel (the CLI spends through an api key, so the channel is
     // what distinguishes it from raw api), and name this installed version so the server knows who is behind it.
-    client: { channel: 'cli', version: CLI_VERSION },
+    client: { channel: 'cli', version: CLI_VERSION, reportedName: drivingAgentName() },
   })
   observeAnswers(client)
   activeClients.push(client)

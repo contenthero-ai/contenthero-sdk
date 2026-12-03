@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `delete_export` permanently deletes one export and its file (`confirm: true` required; one still running is refused). `copy_project_modules` and `create_template` (from an item) take a short project id.
+- Framing is a crop: `create_card`, `update_card`, `create_space` and `update_space` take `coverCrop` (was `coverPosition`), and `update_avatar` takes `imageCrop`. `null` centers the picture.
+
+## 0.4.61
+
+- `view` takes `commentId`: the frames a comment thread points at, with its spot drawn on them, and the thread's text. See a thread the way its author saw it, by the id `list_comments` reports.
+- `update_timeline` takes `dryRun`: it applies the ops without saving them and answers what they would do. Every delete's result lists what it removed beyond the clips it named ("Also removed"), and `withLinked: false` on a delete removes only the named clips without changing the project's linkage setting.
+- `list_comments` and `comment` read and write comment threads on a project or a card (start, reply, resolve, reopen); `get_project` and `get_card` print how many threads are open and how many wait on a person. Writing needs the `comments:write` scope.
+- `list_templates` and `get_template` show each template's category by its label, with the slug a category filter also takes. A category filter matches a name as typed (`Calls to Action` finds the CTA templates).
+
 ## 0.4.60
 
 - `get_avatar` prints the avatar's sheets with the `sheetId` and `itemIndex` that `update_avatar` takes; the listing printed looks only.

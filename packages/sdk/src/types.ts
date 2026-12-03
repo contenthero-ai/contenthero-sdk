@@ -18,6 +18,11 @@ import {
   CANVAS_ANCHORS,
   CANVAS_FITS,
   CARD_SORTS,
+  COMMENT_ACTIONS,
+  COMMENT_ANCHOR_TARGETS,
+  COMMENT_ASSET_TYPES,
+  COMMENT_SORTS,
+  COMMENT_STATUSES,
   CONTENT_SCOPES,
   CONTENT_SORTS,
   DETAIL_LEVELS,
@@ -201,6 +206,7 @@ export const LIST_SORTS = {
   spaces: SPACE_SORTS,
   styleLibraries: STYLE_LIBRARY_SORTS,
   tierLists: TIER_LIST_SORTS,
+  comments: COMMENT_SORTS,
   content: CONTENT_SORTS,
   media: MEDIA_SORTS,
 } as const
@@ -216,6 +222,7 @@ export type ProjectSort = SortFieldOf<'projects'>
 export type SpaceSort = SortFieldOf<'spaces'>
 export type StyleLibrarySort = SortFieldOf<'styleLibraries'>
 export type TierListSort = SortFieldOf<'tierLists'>
+export type CommentSort = SortFieldOf<'comments'>
 export type ContentSort = SortFieldOf<'content'>
 export type MediaSort = SortFieldOf<'media'>
 
@@ -271,9 +278,12 @@ export type TemplateScope = (typeof TEMPLATE_SCOPE_FILTERS)[number]
  */
 export interface TemplateSummary {
   id: string
-  scope: 'system' | 'user'
+  scope: 'system' | 'user' | 'style'
   kind: TemplateKind
+  /** Its category's slug: one of ContentHero's list, or the slug of a name the user gave. */
   category: string
+  /** The category's name as the Elements panel shows it. */
+  categoryLabel: string
   name: string
   description: string | null
   /** What it makes: a video, or a shape (with the shape's name); an animated emoji's video names its emoji. */
@@ -329,8 +339,10 @@ export interface Template extends TemplateSummary {
 }
 
 export interface ListTemplatesOptions extends PageOptions {
-  /** `all` (the default), `system` (ContentHero's) or `user` (the caller's own). */
+  /** `all` (the default), `system` (ContentHero's), `user` (the caller's own) or `style` (style library elements, needs `projectId`). */
   scope?: TemplateScope
+  /** Reads style elements as this project sees them: its pinned versions, else each library's newest. */
+  projectId?: string
   kind?: TemplateKind
   /** One category or several. */
   category?: string | string[]
@@ -351,7 +363,7 @@ export interface ListTemplateCategoriesOptions extends PageOptions {
 
 /** Result of `listTemplateCategories`: a page of the categories in use, with how many templates each holds. */
 export interface TemplateCategoryListResult extends Paged {
-  categories: Array<{ category: string; count: number }>
+  categories: Array<{ category: string; label: string; count: number }>
 }
 
 /**
@@ -1279,6 +1291,8 @@ export interface AvatarSummary {
   /** The avatar's base image (profile photo); the default look for lip-sync. */
   imageUrl: string | null
   defaultVoiceId: string | null
+  /** How the profile photo is cropped (a square crop value); null shows it centered. */
+  imageCrop: CropValue | null
   isDefault: boolean
   status: string
 }
@@ -1383,6 +1397,8 @@ export interface UpdateAvatarRequest extends Placement {
   defaultLookId?: string
   /** An ElevenLabs voice id, or null to clear it. */
   defaultVoiceId?: string | null
+  /** How the profile photo is cropped: a square crop value, or null to center it. A new profile photo without a crop is centered. */
+  imageCrop?: CropValue | null
   /**
    * Look and sheet changes to apply in the same call, in order.
    *
@@ -2835,6 +2851,21 @@ export type PostPlatform = (typeof PLATFORMS_OR_GENERAL)[number]
  * creation and `name` is a display label.
  */
 /**
+ * How a picture is cropped: the one shape every framed picture uses (a cover, an avatar look). `x`, `y`, `width` and
+ * `height` are fractions of the picture as it appears upright, `rotation` is a quarter turn count in degrees (0, 90,
+ * 180 or 270), and `v` is the version, always 1. The frame's shape is not stored: a cover is 16:9, so the crop must
+ * match it, and a crop that does not is refused. `width` is 1 over the zoom.
+ */
+export interface CropValue {
+  v: 1
+  x: number
+  y: number
+  width: number
+  height: number
+  rotation: number
+}
+
+/**
  * A SPACE: the planner's top-level container. Space > Stage > Card > Post.
  *
  * A space is ACCOUNT-owned, not user-owned, so every member of an account sees the same spaces. Each
@@ -2849,7 +2880,8 @@ export interface Space {
   accountId: string
   name: string
   coverUrl: string | null
-  coverPosition: { x: number; y: number } | null
+  /** How the cover is cropped to 16:9. Null shows it centered. */
+  coverCrop: CropValue | null
   isFavorite: boolean
   /** ISO timestamp when the space was archived, or null while it is active. */
   archivedAt: string | null
@@ -3001,6 +3033,8 @@ export interface Post {
 /** Full card detail as returned by `getCard`, with its assets and posts. */
 export interface CardDetail extends CardSummary {
   notes: string | null
+  /** The open comment threads on the card, in one line that names `listComments`. Absent when none is open. */
+  commentSummary?: string
   /**
    * The value to hand back as `expectedRevision` when writing `notes`.
    *
@@ -3127,8 +3161,8 @@ export interface ListStagesOptions extends PageOptions {
 export interface CreateCardInput extends Placement {
   /** Working notes on the card. Plain text or markdown. */
   notes?: string | null
-  /** Cover framing as `{x, y}` percentages. */
-  coverPosition?: { x: number; y: number } | null
+  /** How the cover is cropped to 16:9, as a crop value. Null centers it. */
+  coverCrop?: CropValue | null
   title: string
   platform: PostPlatform
   /** What kind of content the card holds, in a word. */
@@ -3237,8 +3271,8 @@ export interface UpdateCardInput extends Placement {
   coverUrl?: string | null
   /** A media token (short id, output id or first 8 characters, optionally with "-N") for the cover; resolved to its URL. */
   coverOutputId?: string | null
-  /** Cover framing as `{x, y}` percentages. Sent alone, it reframes without replacing the image. */
-  coverPosition?: { x: number; y: number } | null
+  /** How the cover is cropped to 16:9, as a crop value. Sent alone, it reframes without replacing the image. */
+  coverCrop?: CropValue | null
   /** What the card is (reel, lesson, ad, banner). Free text; the board does not branch on it. */
   contentType?: string | null
   /** Tag names to set on the post (must already exist; replaces the set). */
@@ -4043,10 +4077,14 @@ export interface PlatformSchema {
 /** A style library: shared code an account publishes in versions. It has no page in the app, so no `appUrl`. */
 export interface StyleLibrary {
   id: string
+  /** The 8 character short id: another way to name the library beside its id and its name. */
+  shortId: string
   name: string
   description: string | null
   /** The newest version, or null for a style library that has none yet. */
   latestVersion: number | null
+  /** How many elements the newest version provides. */
+  elementCount: number
   /** ISO timestamp when it was archived, or null while it is live. */
   archivedAt: string | null
   createdAt: string
@@ -4067,9 +4105,55 @@ export interface StyleLibraryVersionSummary {
   sourceRevision: number | null
 }
 
-/** One published version with its code: module name to source. */
-export interface StyleLibraryVersion extends StyleLibraryVersionSummary {
-  code: Record<string, string>
+/** What every element of a version names: its module and the named export of that module that is the element. */
+export interface StyleLibraryElementBase {
+  /** Unique in the version: lowercase words joined by hyphens. */
+  name: string
+  /** Its title in the panel, in Title Case. */
+  title: string
+  module: string
+  export: string
+  description: string
+  tags: string[]
+}
+
+/** A placeable clip a version provides. */
+export interface StyleLibraryCodeElement extends StyleLibraryElementBase {
+  kind: 'code'
+  category: string
+  durationSeconds: number
+  previewSecond: number
+  coverage: 'full' | 'partial'
+  widthFraction: number | null
+  heightFraction: number | null
+  resize: 'scale' | 'reflow'
+  /** Each prop's control, as the agent contract describes. */
+  propsSchema: Record<string, unknown>
+}
+
+/** A transition a version provides. */
+export interface StyleLibraryTransitionElement extends StyleLibraryElementBase {
+  kind: 'transition'
+  family: 'opacity' | 'transform' | 'mask'
+  durationSeconds?: number
+}
+
+/** One entry of a version's element manifest. */
+export type StyleLibraryElement = StyleLibraryCodeElement | StyleLibraryTransitionElement
+
+/** One module of a version as a manifest holds it: its size and the names it exports. */
+export interface StyleLibraryModuleInfo {
+  name: string
+  bytes: number
+  exports: Array<{ name: string; kind: string }>
+}
+
+/** The version a read selected: the manifest and every module's exports. `code` holds only the module the read named. */
+export interface StyleLibraryVersion extends Omit<StyleLibraryVersionSummary, 'modules'> {
+  modules: StyleLibraryModuleInfo[]
+  elements: StyleLibraryElement[]
+  /** The named module's source by name; absent when the read named no module. */
+  code?: Record<string, string>
 }
 
 /** A project that pins a style library, and the version it pins. */
@@ -4079,18 +4163,15 @@ export interface PinningProject {
   version: number
 }
 
-/** `getStyleLibrary` without a version: the style library with its versions, newest first, a page at a time. */
+/** `getStyleLibrary`: the style library with its versions (newest first, a page at a time) and the version it selected. */
 export interface StyleLibraryDetail extends StyleLibrary {
+  /** The version asked for, else the newest; null for a library with no version yet. */
+  version: StyleLibraryVersion | null
   versions: StyleLibraryVersionSummary[]
   /** Pass as `cursor` for the next page of versions; null on the last. */
   versionsNextCursor: string | null
   /** The projects of the account that pin this style library. */
   pinnedBy: PinningProject[]
-}
-
-/** `getStyleLibrary` with a version: the style library with that version's modules and their code. */
-export interface StyleLibraryWithVersion extends StyleLibrary {
-  version: StyleLibraryVersion
 }
 
 /** A style library a project pins, as `getProject` reports it. */
@@ -4111,6 +4192,8 @@ export interface ListStyleLibrariesOptions extends PageOptions, SortOptions<Styl
   archived?: boolean
   /** A style library name search. */
   search?: string
+  /** `account` lists only the account's own libraries, `system` only ContentHero's. Both are listed by default. */
+  scope?: 'account' | 'system'
 }
 
 /** Result of `listStyleLibraries`: a page of the account's style libraries. */
@@ -4118,10 +4201,12 @@ export interface StyleLibraryListResult extends Paged {
   styleLibraries: StyleLibrary[]
 }
 
-/** Options for `getStyleLibrary`. Without `version`, `limit` and `cursor` page the versions. */
+/** Options for `getStyleLibrary`: `limit` and `cursor` page the versions. */
 export interface GetStyleLibraryOptions extends PageOptions {
-  /** Read this version's modules, each with its code, instead of the version list. */
+  /** The version to read; the newest when absent. */
   version?: number
+  /** A module of that version to read with its code; no code is sent without it. */
+  module?: string
 }
 
 /** One inline module of a publish: its whole `code`, `edits` against the base version's copy (update only), or null to drop it. */
@@ -4139,9 +4224,11 @@ export interface StyleLibraryPublishSources {
   notes?: string
   modules?: Record<string, StyleLibraryModuleEntry>
   fromProject?: StyleLibraryFromProject
+  /** The version's elements. Left out keeps the base version's; a list replaces them; an empty list clears them. */
+  elements?: StyleLibraryElement[]
 }
 
-/** Input to `createStyleLibrary`. With `modules` or `fromProject` it publishes version 1. */
+/** Input to `createStyleLibrary`. With `modules`, `fromProject` or `elements` it publishes version 1. */
 export interface CreateStyleLibraryRequest extends StyleLibraryPublishSources {
   name: string
   description?: string
@@ -4268,6 +4355,11 @@ export interface ApplyEditorOpsInput {
   expectedRevision?: number
   /** A short human intent for the edit (attribution + observability). */
   userIntent?: string
+  /**
+   * Apply the ops without saving them: the result says what the batch would do (each op applied or refused, and every
+   * clip a delete would remove beyond the ones it names) and the project is left unchanged.
+   */
+  dryRun?: boolean
   /*
     ⛔ `includeRenderUrl` WAS RETIRED ON 2026-10-04, with `renderUrl` on the result and on ProjectDetail.
     It made an edit (and a read) render and SAVE a cover, and the url it returned was the stored address, which an
@@ -4315,6 +4407,13 @@ export interface EditorOpResult {
   copiedModules?: string[]
   /** For `copy_project_modules`: the modules not copied, each with the reason. Present when any was refused. */
   refusedModules?: Array<{ name: string; reason: string }>
+  /** Clips the op removed beyond the ones it named: each with its track and why (taken by linkage with a removed
+   *  main-track clip or cut with it on a linked track, the rest of a group, a removed clip's caption, or anchored to a
+   *  moment that was cut). On every delete, possibly empty;
+   *  on another op only when it removed something. Absent from an older server. */
+  removedWith?: Array<{ clipId: string; trackId: string; reason: 'linked' | 'group' | 'caption' | 'anchored' }>
+  /** Tracks the op left empty and so removed. Present with `removedWith`. */
+  removedTracks?: string[]
   /** The compiler's findings for code this op wrote or carried. An error among them is why `ok` is
    *  false; warnings ride on an op that applied. */
   diagnostics?: CodeDiagnostic[]
@@ -4334,6 +4433,8 @@ export interface ApplyEditorOpsResult {
   documentWarnings?: DocumentFinding[]
   /** Present when the edit was built on an older revision and applied anyway: the revision it was built on and the one it was applied over. */
   rebased?: { fromRevision: number; overRevision: number }
+  /** True when the batch ran as a dry run: the results say what it would do, and nothing was saved. */
+  dryRun?: true
 }
 
 /**
@@ -4341,8 +4442,8 @@ export interface ApplyEditorOpsResult {
  * edit's `documentWarnings` and a read's `findings`.
  */
 export interface DocumentFinding {
-  /** The clip, the project module (by its name without the `@project/` prefix) or the track it is in. */
-  subject: { clipId: string } | { module: string } | { trackId: string }
+  /** The clip, the project module (by its name without the `@project/` prefix), the pinned style library (by its name without the `@style/` prefix) or the track it is in. */
+  subject: { clipId: string } | { module: string } | { styleLibrary: string } | { trackId: string }
   severity: 'error' | 'warning' | 'info'
   /** The compiler's code for it, as `missing-export`, `missing-member` or `unused-module`. */
   code: string
@@ -4441,6 +4542,8 @@ export interface ProjectSummaryTrack {
 
 export interface ProjectDetail extends ProjectSummary, ProjectSettings {
   revision: number
+  /** The open comment threads on the project, in one line that names `listComments`. Absent when none is open. */
+  commentSummary?: string
   /** The full composition state (`{ slides }` for canvas, `{ tracks }` for the editor timeline). */
   state: unknown
   /** Timeline clip groups rolled up from the clips. Empty for canvas. Use to list/target groups
@@ -4676,6 +4779,11 @@ export interface ViewResult {
   clip?: Record<string, unknown>
   /** A project window's picture analysis, from its clips' sources (a source's rides on `clip.picture`). */
   picture?: ProjectPicturePart
+  /**
+   * A comment thread (`commentId`): the thread as `listComments` reports it, plus `shown`: what was drawn on the
+   * images in `rendered` (`kind`, `frames`, `span`, `slideId`, `drawn`, `clips`, `note`).
+   */
+  comment?: Record<string, unknown>
 }
 
 /** A located box, normalized to the frame. */
@@ -4943,6 +5051,12 @@ export interface ViewInput {
    * measurement in `renderedSound`.
    */
   video?: boolean
+  /**
+   * See a comment thread where it was written, by the id `listComments` reports: its text and the frames its anchor
+   * points at, with the commented spot drawn on them. Takes `projectId`, `width` and `live`; `renderId`, `page` and
+   * `wait` read frames still rendering. Comment threads on a project someone else owns come back as text only.
+   */
+  commentId?: string
   /** Read a render already started, by the `rendered.renderId` it returned. Pass only `page` (and `wait`) with it. */
   renderId?: string
   /** Which page of a render, or of a source's frames, to read, starting at 1. */
@@ -5995,4 +6109,142 @@ export interface UpdateTierListRequest {
   }
   /** Arrange one whole tab in one step, against the revision you read. Applied last. */
   arrangement?: { tabId: string; baseRevision: number; placements: Array<{ itemId: string; tier: string | null }> }
+}
+
+// ---------------------------------------------------------------------------
+// Comments (threads on a project or a card)
+// ---------------------------------------------------------------------------
+
+/** What a comment thread hangs from. */
+export type CommentAssetType = (typeof COMMENT_ASSET_TYPES)[number]
+/** Which threads a listing reads. */
+export type CommentStatus = (typeof COMMENT_STATUSES)[number]
+/** What a comment on a project points at: the picture, chosen clips, or a stretch of one track. */
+export type CommentAnchorTarget = (typeof COMMENT_ANCHOR_TARGETS)[number]
+/** What the `comment` tool does. */
+export type CommentAction = (typeof COMMENT_ACTIONS)[number]
+
+/** One message of a thread. */
+export interface CommentMessage {
+  authorClientName?: string | null
+  authorChannel?: 'mcp' | 'cli' | 'api' | null
+  authorConnection?: 'oauth' | 'api_key' | 'in_app' | null
+  /** Display identity with tooltipLabel naming the author and known person, without channel or credential labels. */
+  authorIdentity?: import('./comment-author.js').CommentIdentity
+
+  id: string
+  /** Empty for a message its author deleted: the row stays so the thread has no gap. */
+  body: string
+  /** Null for an API key or a deleted author. Both author ids null means a former member. */
+  authorUserId: string | null
+  /** The API key that wrote it, or null for a person or a deleted key. */
+  authorApiKeyId: string | null
+  authorName: string
+  authorPhotoUrl: string | null
+  /** Null when a person wrote it; the surface (`connector` or `in_app`) when an agent did. */
+  writtenByAgent: 'connector' | 'in_app' | null
+  /** The people the message names, by user id. */
+  mentions: string[]
+  createdAt: string
+  editedAt: string | null
+  deleted: boolean
+}
+
+/** What a comment on a project points at, with the clips it covered when placed and the clips it covers now. */
+export interface CommentAnchor {
+  target: CommentAnchorTarget
+  startSec: number | null
+  endSec: number | null
+  /** The seconds at the project's frame rate. Null for a canvas design. */
+  startFrame: number | null
+  endFrame: number | null
+  slideId: string | null
+  /** The spot or box corner, as fractions of the picture (0 to 1). A pin has `w` and `h` of 0. */
+  x: number | null
+  y: number | null
+  w: number | null
+  h: number | null
+  trackId: string | null
+  /** The clips the anchor covered when it was placed, top first. */
+  clipIdsThen: string[]
+  /** The clips it covers in the project as saved now. */
+  clipIdsNow: string[]
+  /** The project revision `clipIdsThen` was computed against. */
+  revisionThen: number
+}
+
+/** A thread: its first message and every reply, with the anchor on a project. Named by the id of its first message. */
+export interface CommentThread {
+  id: string
+  assetType: CommentAssetType
+  /** The project or card the thread is on. */
+  targetId: string
+  resolved: boolean
+  resolvedAt: string | null
+  resolvedByUserId: string | null
+  /** Open, and the latest message was written by a person: someone owes an answer. */
+  needsReply: boolean
+  /** The people the latest person's message names, by user id. Empty means no one in particular. */
+  addressedTo: string[]
+  anchor: CommentAnchor | null
+  messages: CommentMessage[]
+  createdAt: string
+}
+
+/** Options for `listComments`. */
+export interface ListCommentsOptions extends PageOptions, SortOptions<CommentSort> {
+  assetType: CommentAssetType
+  id: string
+  /** Default `open`. */
+  status?: CommentStatus
+  needsReply?: boolean
+  mentionsMe?: boolean
+  /** A project: only threads pointing at or after / before these seconds. */
+  fromSec?: number
+  toSec?: number
+  /** A canvas design: only threads on this slide. */
+  slideId?: string
+}
+
+/** Result of `listComments`. */
+export interface CommentListResult extends Paged {
+  threads: CommentThread[]
+}
+
+/** Where a comment on a project points. */
+export interface CommentAnchorInput {
+  target: CommentAnchorTarget
+  startSec?: number
+  endSec?: number
+  slideId?: string
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+  clipIds?: string[]
+  trackId?: string
+}
+
+/** Start a thread on a project or a card. */
+export interface CreateCommentRequest {
+  assetType: CommentAssetType
+  id: string
+  body: string
+  mentions?: string[]
+  /** A project's comment points at something; a card's has no anchor. */
+  anchor?: CommentAnchorInput
+  /** A project: the revision the anchor was placed against; a project that has moved on is refused (409). */
+  expectedRevision?: number
+}
+
+/** Reply to a thread. */
+export interface ReplyToCommentRequest {
+  body: string
+  mentions?: string[]
+}
+
+/** Resolve or reopen a thread, with an optional closing note written as a reply. */
+export interface ResolveCommentRequest {
+  resolved: boolean
+  note?: string
 }

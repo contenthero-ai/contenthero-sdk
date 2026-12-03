@@ -11,7 +11,7 @@
  *   project edit undo|redo <projectId> [--expected-revision <n>]         the editor's own undo and redo
  *   project delete <projectId> --yes                                     (permanent, requires editor:write)
  *   project transcript get <projectId> | --media <mediaId> [--start-seconds] [--end-seconds] [--search] [--granularity] ...   its words (requires editor:read)
- *   project apply <projectId> --ops <json> | --ops-file <path> [--intent <text>] [--expected-revision <n>]
+ *   project apply <projectId> --ops <json> | --ops-file <path> [--intent <text>] [--expected-revision <n>] [--dry-run]
  *
  * Ops are the shared editor/canvas op vocabulary (the same the manual UI + in-app agent use). Their names, shapes and
  * rules are served by `schema get timeline` (the app's type catalog, `get_schema`), never restated here. Read
@@ -395,6 +395,7 @@ export function registerProject(program: Command): void {
     .option('--ops-file <path>', 'read the ops JSON array from a file')
     .option('--intent <text>', 'a short description of the edit (for attribution)')
     .option('--expected-revision <n>', optionFromContract('update_timeline', 'expectedRevision').description, toInt)
+    .option('--dry-run', optionFromContract('update_timeline', 'dryRun').description)
     // ⛔ No `--include-render-url` (retired 2026-10-04): an edit must not render and save a cover. See the result with
     // `context --project <id> --render`.
     .action(async (projectId: string, opts: Record<string, unknown>, command: Command) => {
@@ -407,6 +408,7 @@ export function registerProject(program: Command): void {
         ops,
         userIntent: opts.intent as string | undefined,
         expectedRevision: opts.expectedRevision as number | undefined,
+        ...(opts.dryRun ? { dryRun: true } : {}),
       })
       emit(result, ctx, () => describeEditorOps(result, { waitCall: ({ ids, kind }) => statusCommandFor(ids.map((id) => ({ id, kind }))) }))
       if (result.results.some((r) => !r.ok)) process.exitCode = EXIT.GENERAL

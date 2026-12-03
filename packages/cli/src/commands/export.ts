@@ -3,6 +3,7 @@
  *
  *   export <projectId> [--format mp4|png|jpg|pdf|pptx] [--resolution <r>] [--frame <n>] [--no-watermark] [--loudness <lufs|off>] [--wait]
  *   export get <exportId>                                        one export: its file, state and details (requires editor:read)
+ *   export delete <exportId> --yes                               PERMANENTLY delete one export (requires editor:write)
  *   export list <projectId> [--limit] [--cursor]                 its exports, newest first (requires editor:read)
  */
 import type { Command } from 'commander'
@@ -17,7 +18,7 @@ import {
 } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { emit, statusCommand, table, withMore } from '../output.js'
-import { EXIT } from '../errors.js'
+import { CliError, EXIT } from '../errors.js'
 import { toInt, toLoudness, withPageFlags } from '../args.js'
 
 export function registerExport(program: Command): void {
@@ -79,6 +80,20 @@ export function registerExport(program: Command): void {
       const { client, ctx } = makeClient(command)
       const job = await client.getExport(exportId)
       emit(job, ctx, () => exportHuman(job))
+    })
+
+  exportCommand
+    .command('delete')
+    .description('PERMANENTLY delete one export and its file, irreversible; the project is unchanged (requires editor:write)')
+    .argument('<exportId>', 'the export id')
+    .option('--yes', 'confirm the irreversible permanent delete')
+    .action(async (exportId: string, opts: Record<string, unknown>, command: Command) => {
+      if (!opts.yes) {
+        throw new CliError('Permanent delete is irreversible: the export file is removed and its share page stops working. Re-run with --yes to confirm.', EXIT.USAGE)
+      }
+      const { client, ctx } = makeClient(command)
+      await client.deleteExport(exportId)
+      emit({ success: true, exportId }, ctx, () => `Permanently deleted export ${exportId}.`)
     })
 
   withPageFlags(

@@ -1,4 +1,5 @@
-import type { ModelCapabilities, JobWait, AccountIdNotFound, EmptyReason, AudioFacts, PlanLimitRefusal, ApplyEditorOpsResult, AudioMapAnswer, AudioMapSound, AudioMapSummary, AudioMapWindow, EvidenceSheet, Charge, CodeDiagnostic, ContentAnalysisCostEstimate, ContentVideo, ContentSlide, ContentVideoCuts, ContentVideos, DocumentFinding, EditorOpResult, ExportLoudness, GenerationReference, JobKind, Loudness, MediaShare, PictureNotReady, PicturePart, ProjectPartName, ProjectPicturePart, ProjectReadScope, ModuleIndexEntry, ProjectStyleLibrary, ProjectShare, ProjectSourcePart, ResolvedMediaBatchItem, TranscribeCostEstimate, Transcription, LinkTranscription } from './types.js'
+import { commentAuthor } from './comment-author.js'
+import type { ModelCapabilities, JobWait, AccountIdNotFound, EmptyReason, AudioFacts, PlanLimitRefusal, ApplyEditorOpsResult, AudioMapAnswer, AudioMapSound, AudioMapSummary, AudioMapWindow, EvidenceSheet, Charge, CodeDiagnostic, ContentAnalysisCostEstimate, ContentVideo, ContentSlide, ContentVideoCuts, ContentVideos, DocumentFinding, EditorOpResult, ExportLoudness, GenerationReference, JobKind, Loudness, MediaShare, PictureNotReady, PicturePart, ProjectPartName, ProjectPicturePart, ProjectReadScope, ModuleIndexEntry, ProjectStyleLibrary, CommentThread, ProjectShare, ProjectSourcePart, ResolvedMediaBatchItem, TranscribeCostEstimate, Transcription, LinkTranscription } from './types.js'
 import { statusTarget } from './types.js'
 import type { LimitError } from './errors.js'
 
@@ -456,6 +457,8 @@ const EDITOR_OP_RESULT_EXPOSURE = {
   diagnostics: 'rendered',
   copiedModules: 'rendered',
   refusedModules: 'rendered',
+  removedWith: 'rendered',
+  removedTracks: 'rendered',
   opId: 'omitted: the SDK mints it per call, and nothing the reader does next takes it',
 } satisfies Record<keyof EditorOpResult, string>
 void EDITOR_OP_RESULT_EXPOSURE
@@ -511,9 +514,13 @@ export function describeEditorOps(r: ApplyEditorOpsResult, options: { waitCall?:
   // A batch applies whole or not at all (the server's rule since 2026-10-09), so any failure means nothing was stored.
   // Draft wording, for Taylan's review.
   const lines = [
-    failures.length
-      ? `Nothing was applied: a batch applies whole or not at all. Revision ${r.revision}, unchanged.`
-      : `Applied ${okCount}/${r.results.length} op(s). New revision: ${r.revision}.`,
+    r.dryRun
+      ? failures.length
+        ? `Dry run, nothing saved: this batch would be refused whole. Revision ${r.revision}, unchanged.`
+        : `Dry run, nothing saved: ${okCount}/${r.results.length} op(s) would apply. Revision ${r.revision}, unchanged.`
+      : failures.length
+        ? `Nothing was applied: a batch applies whole or not at all. Revision ${r.revision}, unchanged.`
+        : `Applied ${okCount}/${r.results.length} op(s). New revision: ${r.revision}.`,
   ]
   if (r.rebased) lines.push(`Built on revision ${r.rebased.fromRevision} and applied over revision ${r.rebased.overRevision}: nothing since touched what this edit touches.`)
   if (created.length) lines.push(`Created: ${created.join(', ')}.`)
@@ -540,6 +547,14 @@ export function describeEditorOps(r: ApplyEditorOpsResult, options: { waitCall?:
     lines.push('Modules not copied:')
     for (const m of refused) lines.push(`  - ${m.name}: ${m.reason}`)
   }
+  // What went beyond the clips the ops named, each with why, so no removal is silent.
+  const removedWith = r.results.flatMap((x) => x.removedWith ?? [])
+  if (removedWith.length) {
+    lines.push(r.dryRun ? 'Would also remove:' : 'Also removed:')
+    for (const x of removedWith) lines.push(`  - ${x.clipId} on track ${x.trackId}: ${REMOVED_WITH_WORDS[x.reason] ?? x.reason}`)
+  }
+  const removedTracks = r.results.flatMap((x) => x.removedTracks ?? [])
+  if (removedTracks.length) lines.push(`${r.dryRun ? 'Would remove tracks' : 'Removed tracks'}, left empty: ${removedTracks.join(', ')}.`)
   const warnings = r.results.flatMap((x) => x.warnings ?? [])
   // Each warning is a sentence of its own; joined, its closing period is the line's, so none is doubled.
   if (warnings.length) lines.push(`Warnings: ${warnings.map((w) => w.trim().replace(/\.+$/, '')).join('; ')}.`)
@@ -551,6 +566,13 @@ export function describeEditorOps(r: ApplyEditorOpsResult, options: { waitCall?:
   // Wording approved 2026-10-13 (gap closure W14).
   lines.push(...describeDocumentFindings(r.documentWarnings, 'Left in the project by this edit:'))
   return lines.join('\n')
+}
+
+const REMOVED_WITH_WORDS: Record<string, string> = {
+  anchored: 'anchored to a moment that was cut',
+  group: 'in the group of a removed clip',
+  caption: 'the caption of a removed clip',
+  linked: 'on a linked track, taken by linkage with a removed main-track clip',
 }
 
 /** The reminder every read of a project prints, whole or in parts, since an edit that follows it needs the revision. */
@@ -579,7 +601,8 @@ export function describeModulesIndex(index: readonly ModuleIndexEntry[] | null |
 
 /** A finding as one line: its subject, its place, and what it says (the app's own form, `describeFinding`). */
 export function describeFinding(f: DocumentFinding): string {
-  const subject = 'clipId' in f.subject ? f.subject.clipId : 'module' in f.subject ? `@project/${f.subject.module}` : f.subject.trackId
+  const s = f.subject
+  const subject = 'clipId' in s ? s.clipId : 'module' in s ? `@project/${s.module}` : 'styleLibrary' in s ? `@style/${s.styleLibrary}` : s.trackId
   return `${f.severity} in ${subject}${f.line != null ? `, line ${f.line}` : ''}: ${f.message}`
 }
 
@@ -1042,4 +1065,50 @@ export function describeLinkTranscription(t: LinkTranscription): string {
   const head = `${t.platform} video ${t.videoUrl}${facts.length ? ` (${facts.join(', ')})` : ''}`
   if (t.status === 'unavailable') return `No transcript for ${head}: ${t.reason ?? 'no words could be read'} Nothing was charged for it.`
   return `Transcript of ${head}:\n\n${t.transcript ?? ''}`
+}
+
+// -- comment threads (shared by the MCP and the CLI) ---------------------------------------------------------------
+
+function secondsLabel(sec: number | null): string {
+  if (sec === null) return ''
+  const whole = Math.floor(sec)
+  const frac = sec - whole
+  const mm = Math.floor(whole / 60)
+  const ss = String(whole % 60).padStart(2, '0')
+  return `${mm}:${ss}${frac >= 0.005 ? `.${String(Math.round(frac * 100)).padStart(2, '0')}` : ''}`
+}
+
+/** Where a thread points, in one line: the target, the moment or slide, the spot, the track and the clips then and now. */
+export function describeCommentAnchor(anchor: NonNullable<CommentThread['anchor']>): string {
+  const bits: string[] = [anchor.target]
+  if (anchor.slideId) bits.push(`slide ${anchor.slideId}`)
+  if (anchor.startSec !== null) {
+    const span = anchor.endSec !== null && anchor.endSec !== anchor.startSec ? `${secondsLabel(anchor.startSec)} to ${secondsLabel(anchor.endSec)}` : secondsLabel(anchor.startSec)
+    const frames = anchor.startFrame !== null ? ` (frame ${anchor.startFrame}${anchor.endFrame !== null && anchor.endFrame !== anchor.startFrame ? ` to ${anchor.endFrame}` : ''})` : ''
+    bits.push(`at ${span}${frames}`)
+  }
+  if (anchor.x !== null && anchor.y !== null) {
+    const pct = (v: number) => `${Math.round(v * 1000) / 10}%`
+    bits.push(anchor.w || anchor.h ? `box from ${pct(anchor.x)}, ${pct(anchor.y)} sized ${pct(anchor.w ?? 0)} by ${pct(anchor.h ?? 0)}` : `pin at ${pct(anchor.x)}, ${pct(anchor.y)}`)
+  }
+  if (anchor.trackId) bits.push(`track ${anchor.trackId}`)
+  bits.push(`clips then: ${anchor.clipIdsThen.join(', ') || 'none'}`)
+  bits.push(`clips now: ${anchor.clipIdsNow.join(', ') || 'none'}`)
+  bits.push(`placed at revision ${anchor.revisionThen}`)
+  return bits.join('; ')
+}
+
+/** One thread as lines: its state, what it points at, and every message with who wrote it. */
+export function describeCommentThread(thread: CommentThread): string[] {
+  const state = thread.resolved ? 'resolved' : thread.needsReply ? 'open, needs a reply' : 'open, answered'
+  const lines = [`Thread ${thread.id} on ${thread.assetType} ${thread.targetId} (${state})`]
+  if (thread.addressedTo.length) lines.push(`  addressed to: ${thread.addressedTo.join(', ')}`)
+  if (thread.anchor) lines.push(`  points at: ${describeCommentAnchor(thread.anchor)}`)
+  for (const m of thread.messages) {
+    const who = m.authorIdentity?.tooltipLabel ?? m.authorName
+    const named = m.mentions.length ? ` [names ${m.mentions.join(', ')}]` : ''
+    const principal = commentAuthor(m, { user: (id) => `user ${id}`, apiKey: (id) => `API key ${id}`, formerMember: () => 'former member' })
+    lines.push(`  - ${who} (${principal}, ${m.createdAt})${named}: ${m.deleted ? '(deleted)' : m.body}`)
+  }
+  return lines
 }

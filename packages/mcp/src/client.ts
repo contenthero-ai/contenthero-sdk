@@ -27,8 +27,8 @@ import { configDir, resolveAuth } from '@contenthero/sdk/credentials'
 
 let cached: ContentHero | undefined
 
-export function getClient(): ContentHero {
-  if (cached) return cached
+export function getClient(reportedName?: string): ContentHero {
+  if (cached) return cached.setReportedClientName(reportedName)
   const { apiKey, keySource, baseUrl } = resolveAuth()
   if (!apiKey) {
     throw new Error(
@@ -46,7 +46,7 @@ export function getClient(): ContentHero {
     // Tag spends from the stdio MCP as the 'mcp' transport channel, matching the hosted OAuth MCP (the MCP spends
     // through an api key, so the channel is what distinguishes it from a raw api-key or cli caller on
     // credit_transactions), and name this installed version so the server knows who is behind it.
-    client: { channel: 'mcp', version: PACKAGE_VERSION },
+    client: { channel: 'mcp', version: PACKAGE_VERSION, reportedName },
   })
   return cached
 }

@@ -15,9 +15,12 @@ import { makeClient } from '../context.js'
 import { emit, table, keyValues, withMore } from '../output.js'
 import { collect, placementFrom, toFloat, toInt, toJson, withPageFlags, withPlacementFlags } from '../args.js'
 import { CliError, EXIT } from '../errors.js'
-import type { Template, TemplateFields, TemplateListResult, TemplateSummary, TemplateWriteResult } from '@contenthero/sdk'
+import { optionFromContract, type ContractToolName, type Template, type TemplateFields, type TemplateListResult, type TemplateSummary, type TemplateWriteResult } from '@contenthero/sdk'
 
-const SCOPES = ['system', 'user', 'all'] as const
+/** A flag's words, read from the agent contract's input of the tool it mirrors. */
+const opt = (tool: ContractToolName, path: string): string => optionFromContract(tool, path).description
+
+const SCOPES = ['system', 'user', 'style', 'all'] as const
 const KINDS = ['code', 'shape', 'emoji', 'logo'] as const
 
 /** A template's own size: a share of the canvas on each axis, or the whole frame. */
@@ -33,8 +36,8 @@ function detail(t: Template): string {
       ['Id', t.id],
       ['Name', t.name],
       ['Kind', t.kind],
-      ['Category', t.category],
-      ['Whose', t.scope === 'system' ? 'ContentHero' : 'yours'],
+      ['Category', t.categoryLabel && t.categoryLabel !== t.category ? `${t.categoryLabel} (${t.category})` : t.category],
+      ['Whose', t.scope === 'system' ? 'ContentHero' : t.scope === 'style' ? 'style library' : 'yours'],
       ['Version', t.version],
       ['Size', box(t)],
       ['Frames', t.durationFrames],
@@ -112,13 +115,14 @@ export function registerTemplate(program: Command): void {
     group
       .command('list')
       .description("List ContentHero's templates and your own, without their code")
-      .option('--scope <scope>', 'system | user | all (default all)')
+      .option('--scope <scope>', 'system | user | style | all (default all); style needs --project')
+      .option('--project <projectId>', opt('list_templates', 'projectId'))
       .option('--kind <kind>', 'code | shape | emoji | logo (logos are listed only with this)')
       .option('--category <category>', 'only this category; repeatable', collect)
       .option('--search <text>', "every word, in any order, in the name or the tags; for logos, also in a logo's other names, best match first")
       .option('--archived', 'only archived templates, to restore one'),
   )
-    .action(async (opts: { scope?: string; kind?: string; category?: string[]; search?: string; archived?: boolean; cursor?: string; limit?: number }, command: Command) => {
+    .action(async (opts: { scope?: string; kind?: string; category?: string[]; search?: string; archived?: boolean; project?: string; cursor?: string; limit?: number }, command: Command) => {
       if (opts.scope && !SCOPES.includes(opts.scope as (typeof SCOPES)[number])) {
         throw new CliError(`Invalid --scope "${opts.scope}". Expected one of: ${SCOPES.join(', ')}.`, EXIT.USAGE)
       }
@@ -128,6 +132,7 @@ export function registerTemplate(program: Command): void {
       const { client, ctx } = makeClient(command)
       const page = await client.listTemplates({
         scope: opts.scope as (typeof SCOPES)[number] | undefined,
+        projectId: opts.project,
         kind: opts.kind as (typeof KINDS)[number] | undefined,
         category: opts.category,
         search: opts.search,
@@ -139,7 +144,7 @@ export function registerTemplate(program: Command): void {
         withMore(
           table(
             ['ID', 'NAME', 'KIND', 'CATEGORY', 'WHOSE', 'VERSION', 'SIZE'],
-            p.templates.map((t) => [t.id, t.name, t.kind, t.category, t.scope === 'system' ? 'ContentHero' : 'yours', t.version, box(t)]),
+            p.templates.map((t) => [t.id, t.name, t.kind, t.categoryLabel ?? t.category, t.scope === 'system' ? 'ContentHero' : t.scope === 'style' ? 'style library' : 'yours', t.version, box(t)]),
           ),
           p.nextCursor,
         ),
@@ -150,9 +155,10 @@ export function registerTemplate(program: Command): void {
     .command('get')
     .description('Get one template, with its code and controls')
     .argument('<id>', 'template id')
-    .action(async (id: string, _opts, command: Command) => {
+    .option('--project <projectId>', opt('get_template', 'projectId'))
+    .action(async (id: string, opts: { project?: string }, command: Command) => {
       const { client, ctx } = makeClient(command)
-      emit(await client.getTemplate(id), ctx, detail)
+      emit(await client.getTemplate(id, { projectId: opts.project }), ctx, detail)
     })
 
   withPlacementFlags(withFieldFlags(

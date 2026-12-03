@@ -40,12 +40,13 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   {
     slug: 'media',
     title: 'Media',
-    blurb: 'The library: browse, search, import, upload and download the media an account owns, and favorite, archive or share any item. import also brings a deck in as a new canvas project.',
+    blurb: 'The library: browse, search, import, upload and download the media an account owns, favorite, archive or share any item, and read and write comment threads on a project or card. import also brings a deck in as a new canvas project.',
     tools: [
       'list_media', 'get_media', 'show_media', 'search_media', 'import', 'download',
       'create_upload', 'sign_upload_parts', 'complete_upload',
       'list_folders', 'get_folder', 'create_folder', 'update_folder', 'delete_folder',
       'update_media', 'favorite', 'archive', 'share',
+      'list_comments', 'comment',
       'list_tier_lists', 'get_tier_list', 'create_tier_list', 'update_tier_list', 'export_tier_list',
     ],
   },
@@ -94,7 +95,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     blurb: 'Projects, their timelines and canvases, the templates you place on them, the style libraries they pin, and exports.',
     tools: [
       'list_projects', 'get_project', 'create_project', 'update_project', 'duplicate_project', 'delete_project',
-      'export', 'get_export', 'list_exports',
+      'export', 'get_export', 'list_exports', 'delete_export',
       'list_project_versions', 'create_project_version', 'restore_project_version', 'update_project_version',
       'delete_project_version', 'undo_project_edit', 'redo_project_edit',
       'update_timeline', 'update_canvas', 'get_transcript',

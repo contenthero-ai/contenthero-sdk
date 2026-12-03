@@ -4,7 +4,18 @@
  */
 
 import { Option, type Command } from 'commander'
-import { PLACEMENT_ENDS, SORT_ORDERS, type Loudness, type Placement, type PlacementEnd } from '@contenthero/sdk'
+import {
+  PLACEMENT_ENDS,
+  SORT_ORDERS,
+  contractField,
+  optionFromContract,
+  type ContractSchema,
+  type ContractToolName,
+  type CropValue,
+  type Loudness,
+  type Placement,
+  type PlacementEnd,
+} from '@contenthero/sdk'
 import { CliError, EXIT } from './errors.js'
 
 /** Parse an integer option value. */
@@ -118,6 +129,71 @@ export function toVoice(value: string, previous: Array<{ name: string; audio: st
   const audio = at > 0 ? value.slice(at + 1).trim() : ''
   if (!name || !audio) throw new CliError(`Expected name:audio (the voice name, a colon, then a URL or output id), got "${value}".`, EXIT.USAGE)
   return [...previous, { name, audio }]
+}
+
+/**
+ * Why `value` does not satisfy a contract schema, or null when it does. Reads the draft-7 subset the contract emits
+ * (type, const, bounds, required, closed objects, alternatives), so a field the app declares is checked by the app's
+ * own declaration and nothing here restates it.
+ */
+function schemaProblem(schema: ContractSchema, value: unknown, at: string): string | null {
+  const branches = schema.anyOf ?? schema.oneOf
+  if (branches) {
+    const problems = branches.map((b) => schemaProblem(b, value, at))
+    return problems.some((p) => p === null) ? null : (problems.find((p) => p !== null && !p.endsWith('is not the right kind of value')) ?? problems[0] ?? null)
+  }
+  if (schema.const !== undefined) return value === schema.const ? null : `${at} must be ${JSON.stringify(schema.const)}`
+  const types = schema.type === undefined ? [] : Array.isArray(schema.type) ? schema.type : [schema.type as string]
+  const kind = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+  if (types.length && !types.includes(kind)) return `${at} is not the right kind of value`
+  if (typeof value === 'number') {
+    if (typeof schema.minimum === 'number' && value < schema.minimum) return `${at} must be at least ${schema.minimum}`
+    if (typeof schema.maximum === 'number' && value > schema.maximum) return `${at} must be at most ${schema.maximum}`
+    if (typeof schema.exclusiveMinimum === 'number' && value <= schema.exclusiveMinimum) return `${at} must be more than ${schema.exclusiveMinimum}`
+  }
+  if (kind === 'object' && schema.properties) {
+    const obj = value as Record<string, unknown>
+    for (const key of schema.required ?? []) if (!(key in obj)) return `${at}.${key} is missing`
+    for (const [key, v] of Object.entries(obj)) {
+      const sub = schema.properties[key]
+      if (!sub) return schema.additionalProperties === false ? `${at}.${key} is not a crop field` : null
+      const problem = schemaProblem(sub, v, `${at}.${key}`)
+      if (problem) return problem
+    }
+  }
+  return null
+}
+
+/**
+ * What a crop flag holds when it asks to center the picture. Commander turns a parsed `null` into an empty string, so
+ * the request's `null` is read back with `cropFrom`.
+ */
+export const CROP_CENTER = 'center' as const
+
+/** The crop a `cropFlag` option read, as the request carries it: the value, `null` to center, or undefined when omitted. */
+export function cropFrom(value: unknown): CropValue | null | undefined {
+  return value === undefined ? undefined : value === CROP_CENTER ? null : (value as CropValue)
+}
+
+/**
+ * The one flag shape for a crop input: `--cover-crop <json>` and `--image-crop <json>` take the crop value as a JSON
+ * object, or `null` (or a clear word) to center the picture. The value is checked against the field's own declaration
+ * in the agent contract, the same crop value the API reads, so a malformed crop is refused before a request is made.
+ * The frame's shape (a cover is wide, an avatar square) depends on the picture, so the server checks that and says so.
+ * Returns the option's description and its coercer, to spread into `.option(flags, ...cropFlag(tool, input))`.
+ */
+export function cropFlag(tool: ContractToolName, input: string): [description: string, parse: (value: string) => CropValue | typeof CROP_CENTER] {
+  const flag = `--${input.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
+  const schema = contractField(tool, input)
+  const parse = (value: string): CropValue | typeof CROP_CENTER => {
+    if (isClear(value)) return CROP_CENTER
+    const parsed = toJson(value)
+    if (parsed === null) return CROP_CENTER
+    const problem = schemaProblem(schema, parsed, 'the crop')
+    if (problem) throw new CliError(`${flag} is not a valid crop: ${problem}.`, EXIT.USAGE)
+    return parsed as CropValue
+  }
+  return [`${optionFromContract(tool, input).description} Given as JSON.`, parse]
 }
 
 /** Collect a repeatable option whose every value is a JSON object. */

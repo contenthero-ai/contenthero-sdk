@@ -248,8 +248,11 @@ const CASES: Case[] = [
   { tool: 'get_status', args: { ids: [OUTPUT.shortId, EXPORT.shortId], wait: false }, names: { id: EXPORT.shortId, appUrl: EXPORT.appUrl }, paths: ['finished', 'pending'] },
 ]
 
-/** Tools that read jobs other tools started and are held elsewhere: a listing names every job it lists the same way. */
-const READS_ONLY: readonly string[] = ['list_exports']
+/**
+ * Tools that name get_status without starting or following a job of their own: a listing names every job it lists the
+ * same way, and delete_export sends a caller whose export is still running to wait for it first.
+ */
+const READS_ONLY: readonly string[] = ['list_exports', 'delete_export']
 
 for (const c of CASES) {
   for (const path of c.paths) {

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `export delete <exportId> --yes` permanently deletes one export and its file.
+- Framing is a crop: `card create`, `card update`, `space create` and `space update` take `--cover-crop <json>`, and `avatar update` takes `--image-crop <json>`. The value is a crop as JSON, or `null` to center the picture; a malformed crop is refused before any request.
+
+## 0.3.49
+
+- `view --comment <id>` shows a comment thread: its text and the frames it points at with the commented spot drawn on them. `--width`, `--live` and the `--render-id`/`--page`/`--wait` read-back work with it; `--save` writes the marked images.
+- `project apply --dry-run` applies the ops without saving them and prints what they would do, including every clip a delete would remove beyond the ones it names. Each delete's result lists what it removed beyond the clips it named, and `withLinked: false` on a delete removes only the named clips.
+- `comments list`, `comments create`, `comments reply`, `comments resolve` and `comments reopen` work with the comment threads on a project or a card. `project get` and `card get` print a comment summary line.
+- `template list` and `template get` show each template's category by its label.
+
 ## 0.3.48
 
 - `avatar get` lists the avatar's sheets with the ids `update_avatar` takes. `avatar look remove` takes the look off the avatar and keeps its image in the library, for every kind of look, instead of trashing it.

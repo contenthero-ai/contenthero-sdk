@@ -32,7 +32,7 @@ import { makeClient } from '../context.js'
 import { emit, keyValues, table, linkRow, displayId, withMore } from '../output.js'
 import { CliError, EXIT } from '../errors.js'
 import { compact } from '../generation.js'
-import { collect, isClear, placementFrom, toInt, toJson, toList, withPageFlags, withPlacementFlags, withSortFlags } from '../args.js'
+import { collect, cropFlag, cropFrom, isClear, placementFrom, toInt, toJson, toList, withPageFlags, withPlacementFlags, withSortFlags } from '../args.js'
 import { LIST_SORTS, optionFromContract } from '@contenthero/sdk'
 
 const PLATFORMS: PostPlatform[] = [
@@ -234,6 +234,7 @@ export function registerCard(program: Command): void {
     .option('--stage <stage>', 'stage id, slug, or name (defaults to the first stage)')
     .option('--cover-url <url>', 'public URL for the post cover')
     .option('--cover-output-id <id>', 'media token (short id, output id or first 8 characters, optionally with "-N") for the cover')
+    .option('--cover-crop <json>', ...cropFlag('create_card', 'coverCrop'))
     .option('--tags <list>', 'comma-separated tag names (must exist; see `tag list`)', toList))
     .action(async (title: string, opts: Record<string, unknown>, command: Command) => {
       assertPlatform(opts.platform as string)
@@ -246,6 +247,7 @@ export function registerCard(program: Command): void {
         stage: opts.stage as string | undefined,
         coverUrl: opts.coverUrl as string | undefined,
         coverOutputId: opts.coverOutputId as string | undefined,
+        coverCrop: cropFrom(opts.coverCrop),
         tags: opts.tags as string[] | undefined,
         ...placementFrom(opts),
       })
@@ -275,6 +277,7 @@ export function registerCard(program: Command): void {
     )
     .option('--cover-url <url>', 'public URL for the post cover')
     .option('--cover-output-id <id>', 'media token (short id, output id or first 8 characters, optionally with "-N") for the cover')
+    .option('--cover-crop <json>', ...cropFlag('update_card', 'coverCrop'))
     .option('--tags <list>', 'comma-separated tag names (replaces the set; must exist)', toList)
     .option('--schedule <when>', 'ISO-8601 publish time for the card AND its posts, or "clear"')
     .option('--blog-slug <slug>', 'the slug the card\'s blog post publishes under, or "clear"')
@@ -299,6 +302,7 @@ export function registerCard(program: Command): void {
         notesEdits: opts.notesEdits as UpdateCardInput['notesEdits'],
         coverUrl: opts.coverUrl as string | undefined,
         coverOutputId: opts.coverOutputId as string | undefined,
+        coverCrop: cropFrom(opts.coverCrop),
         tags: opts.tags as string[] | undefined,
         // 'clear' unschedules. compact() drops undefined but keeps null, which is the difference between
         // "leave the schedule alone" and "remove it".

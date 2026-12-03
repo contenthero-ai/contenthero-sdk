@@ -2,8 +2,8 @@
  * `contenthero space` - the planner's top-level container. Space > Stage > Card > Post.
  *   space list [--archived --favorite --search]      the account's spaces, with card counts
  *   space get <id>                                   one space
- *   space create <name> [--cover --duplicate-from]   a new board, optionally copying another's stages
- *   space update <id> [--name --cover --no-cover]    rename or re-cover (a PATCH: omitted fields stay)
+ *   space create <name> [--cover --cover-crop --duplicate-from]   a new board, optionally copying another's stages
+ *   space update <id> [--name --cover --no-cover --cover-crop]    rename or re-cover (a PATCH: omitted fields stay)
  *   space delete <id>                                delete an EMPTY space
  *
  * Favoriting and archiving a space are NOT here. They are cross-entity verbs:
@@ -13,10 +13,10 @@
  */
 
 import type { Command } from 'commander'
-import { LIST_SORTS, type Space, type SpaceListResult, type SpaceSort, type SortOrder } from '@contenthero/sdk'
+import { LIST_SORTS, type CropValue, type Space, type SpaceListResult, type SpaceSort, type SortOrder } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { emit, table, displayId, clip, withMore } from '../output.js'
-import { withPageFlags, withSortFlags } from '../args.js'
+import { cropFlag, cropFrom, withPageFlags, withSortFlags } from '../args.js'
 
 
 export function registerSpace(program: Command): void {
@@ -90,13 +90,15 @@ export function registerSpace(program: Command): void {
     .description("Create a space. --duplicate-from copies another space's STAGES, never its cards")
     .argument('<name>', 'space name')
     .option('--cover <url>', 'cover image URL for the space tile')
+    .option('--cover-crop <json>', ...cropFlag('create_space', 'coverCrop'))
     .option('--duplicate-from <id>', "copy this space's stages into the new one")
     .action(
-      async (name: string, opts: { cover?: string; duplicateFrom?: string }, command: Command) => {
+      async (name: string, opts: { cover?: string; coverCrop?: CropValue | 'center'; duplicateFrom?: string }, command: Command) => {
         const { client, ctx } = makeClient(command)
         const s = await client.createSpace({
           name,
           coverUrl: opts.cover,
+          coverCrop: cropFrom(opts.coverCrop),
           duplicateFrom: opts.duplicateFrom,
         })
         emit(s, ctx, (d: Space) => `Created space ${d.name} (${d.id})`)
@@ -112,17 +114,18 @@ export function registerSpace(program: Command): void {
     // ⚠️ A SEPARATE FLAG, because "--cover with no value" cannot be told apart from "--cover omitted".
     // Removing a cover is a real intent and it needs its own way to be said.
     .option('--no-cover', 'remove the cover entirely (and its framing)')
+    .option('--cover-crop <json>', ...cropFlag('update_space', 'coverCrop'))
     .action(
       async (
         id: string,
-        opts: { name?: string; cover?: string | boolean },
+        opts: { name?: string; cover?: string | boolean; coverCrop?: CropValue | 'center' },
         command: Command,
       ) => {
         const { client, ctx } = makeClient(command)
         // Commander sets `cover` to `false` when --no-cover is passed, and leaves it undefined when
         // neither flag appears. Those are the two different meanings the API distinguishes.
         const coverUrl = opts.cover === false ? null : typeof opts.cover === 'string' ? opts.cover : undefined
-        const s = await client.updateSpace(id, { name: opts.name, coverUrl })
+        const s = await client.updateSpace(id, { name: opts.name, coverUrl, coverCrop: cropFrom(opts.coverCrop) })
         emit(s, ctx, (d: Space) => `Updated space ${d.name} (${d.id})`)
       },
     )

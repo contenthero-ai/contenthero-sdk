@@ -16,6 +16,7 @@ export type {
   ProjectSort,
   SpaceSort,
   StyleLibrarySort,
+  CommentSort,
   TierListSort,
   ContentSort,
   MediaSort,
@@ -24,6 +25,7 @@ export type {
   MediaStockOrientation,
   MediaStockLicense,
   MediaListType,
+  CropValue,
 } from './types.js'
 export { MODEL_KINDS, HOMES, getMediumModel, toolForModel, isReferenceSheetModel, matchingToolSentence, operationInputs, planMediumCall } from './medium.js'
 export type { Medium, MediumTool, MediumInput, MediumPlan } from './medium.js'
@@ -107,10 +109,22 @@ export type {
   StyleLibraryVersion,
   PinningProject,
   StyleLibraryDetail,
-  StyleLibraryWithVersion,
   ProjectStyleLibrary,
   ListStyleLibrariesOptions,
   StyleLibraryListResult,
+  CommentAssetType,
+  CommentStatus,
+  CommentAnchorTarget,
+  CommentAction,
+  CommentMessage,
+  CommentAnchor,
+  CommentThread,
+  ListCommentsOptions,
+  CommentListResult,
+  CommentAnchorInput,
+  CreateCommentRequest,
+  ReplyToCommentRequest,
+  ResolveCommentRequest,
   TierList,
   TierListDetail,
   TierListTier,
@@ -127,6 +141,9 @@ export type {
   UpdateTierListRequest,
   GetStyleLibraryOptions,
   StyleLibraryModuleEntry,
+  StyleLibraryElement,
+  StyleLibraryCodeElement,
+  StyleLibraryTransitionElement,
   StyleLibraryFromProject,
   StyleLibraryPublishSources,
   CreateStyleLibraryRequest,
@@ -461,7 +478,7 @@ export {
 } from './errors.js'
 export type { ContentHeroErrorOptions, LimitAction, LimitCode, RevisionOverlap, SubmittedJob } from './errors.js'
 export type { WaitCall } from './describe.js'
-export { PASS_REVISION_LINE, describePartsAsked, describeModulesIndex, chargeSentence, describeAccountIdsNotFound, describeEmptyReason, describeCharge, describeClip, describeContentSlides, describeJobWait, describeDocumentFindings, describeStyleLibraryPins, describeFinding, describeCodeWarnings, describeContentVideo, describeContentVideoCuts, contentVideosPending, describeVideoCostDetail, describeAudioMap, isNewerAudioMap, NEWER_FORMAT_LINE, KNOWN_AUDIO_MAP_VERSION, describeAudioMapSummary, describeSegmentWords, describeWordTiming, describeAudioMapWindow, describeContentVideoWindow, describeAudioMapSound, describeEvidenceSheet, contentVideoLabel, describeCrop, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describePending, describeAdjusted, describeReserved, describeScope, describeSoundMeasurement, describeSourceSound, describePicturePart, describeProjectPicture, withCodeWarnings, withExportLoudness, transcriptionSource, itemHandle, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState } from './describe.js'
+export { PASS_REVISION_LINE, describePartsAsked, describeModulesIndex, chargeSentence, describeAccountIdsNotFound, describeEmptyReason, describeCharge, describeClip, describeContentSlides, describeJobWait, describeDocumentFindings, describeStyleLibraryPins, describeCommentThread, describeCommentAnchor, describeFinding, describeCodeWarnings, describeContentVideo, describeContentVideoCuts, contentVideosPending, describeVideoCostDetail, describeAudioMap, isNewerAudioMap, NEWER_FORMAT_LINE, KNOWN_AUDIO_MAP_VERSION, describeAudioMapSummary, describeSegmentWords, describeWordTiming, describeAudioMapWindow, describeContentVideoWindow, describeAudioMapSound, describeEvidenceSheet, contentVideoLabel, describeCrop, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describePending, describeAdjusted, describeReserved, describeScope, describeSoundMeasurement, describeSourceSound, describePicturePart, describeProjectPicture, withCodeWarnings, withExportLoudness, transcriptionSource, itemHandle, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState } from './describe.js'
 export * from './contract.generated.js'
 export { contractField, contractChoices, optionFromContract } from './contract.js'
 export { UPLOAD_PART_CONCURRENCY, UPLOAD_ATTEMPTS, UPLOAD_RETRY_DELAY_MS } from './upload.js'

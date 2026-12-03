@@ -170,6 +170,21 @@ function pictureLines(part: PicturePart | null): string[] {
   return [...describePicturePart(part), ...[moreLine(part.status === 'ready' ? part.nextCursor : null)].filter((l): l is string => l !== null)]
 }
 
+/** A comment thread read by `view --comment`: who said what, and what the drawn images show. */
+function commentLines(thread: Record<string, unknown>): string[] {
+  const messages = Array.isArray(thread.messages) ? (thread.messages as Record<string, unknown>[]) : []
+  const shown = record(thread.shown)
+  const lines = [`Comment ${String(thread.id)} (${thread.resolved ? 'resolved' : 'open'}), ${messages.length} message(s).`]
+  for (const m of messages) {
+    lines.push(`  ${String(m.authorName ?? 'unknown')}: ${String(m.body ?? '')}`)
+  }
+  if (shown) {
+    const kind = String(shown.kind)
+    lines.push(kind === 'text' ? `No picture: ${String(shown.note ?? 'this thread has no moment on the picture')}` : `Pictured: ${kind}, drawn ${(Array.isArray(shown.drawn) ? shown.drawn : []).join(', ') || 'nothing'}.`)
+  }
+  return lines
+}
+
 export function viewSummary(result: ViewResult, saved: { count: number; path: string }): string {
   const savedLine = saved.count > 0 ? [`${saved.count} image(s) saved to ${saved.path}${saved.count > 1 ? ' (-1, -2, ...)' : ''}`] : []
   // A source read is the source alone, never the live context.
@@ -193,6 +208,9 @@ export function viewSummary(result: ViewResult, saved: { count: number; path: st
     const part = projectPicture as unknown as ProjectPicturePart
     return [...describeProjectPicture(part), 'Its numbers are in the structured output.', ...[moreLine(part.status === 'ready' ? part.nextCursor : null)].filter((l): l is string => l !== null)].join('\n')
   }
+  // A comment thread: its text, what was drawn on its frames, then the render's own lines.
+  const comment = record(result.comment)
+  if (comment) return [...commentLines(comment), ...renderedLines(rendered), ...savedLine].join('\n')
   // The parts the view named: a render alone, the live context alone, or both.
   if (!rendered && !renderedSound && !live?.context) {
     return 'No live context: no one is currently viewing this in the app.'
@@ -225,6 +243,7 @@ export function registerView(program: Command): void {
     .option('--layout <layout>', "'frames' returns each frame as its own image; 'sheets' tiles them into contact sheets, an edit's frames numbered and a source's labeled with its second under each tile (omit to choose by how many fit one response)")
     .option('--sound', "hear and measure sound: your edit's range mixed as an export mixes it, instead of its picture, by --from-frame and --to-frame; or a source's window as it is, by --from-sec and --to-sec, beside any frames asked for")
     .option('--video', "watch the range play with its sound, to judge motion, timing, transitions and pacing; a terminal cannot take video, so it returns frames across the range and the sound measured. Takes --from-frame and --to-frame, or a source's window")
+    .option('--comment <id>', optionFromContract('view', 'commentId').description)
     .option('--render-id <id>', 'read a render already started, by the renderId it returned')
     .option('--page <n>', "which page of the render, or of a source's frames, to read, starting at 1", (v) => parseInt(v, 10))
     .option('--wait <seconds>', 'how long to wait for results before answering; what is not ready is read later with --render-id', (v) => Number(v))
@@ -264,13 +283,15 @@ export function registerView(program: Command): void {
       // A view asked of its picture analysis renders nothing, so its window (--from-frame, --to-frame) implies no render.
       const asksPicture = opts.find != null || Boolean(opts.where) || Boolean(opts.picture) || opts.detector != null || opts.track != null
       // A picture flag implies a render, unless it shapes a sound, a video or a clip, which are renders of their own.
+      // A comment's frames come with it: its width and read-back flags shape them, and name no render of their own.
+      const comment = opts.comment != null
       const render =
-        Boolean(opts.render) ||
+        !comment && (Boolean(opts.render) ||
         (!sound && !video && !clip &&
           (opts.frame != null || (opts.slide != null && !post) || opts.slideIndex != null ||
             (!asksPicture && (opts.fromFrame != null || opts.toFrame != null)) || opts.width != null || opts.region != null ||
             opts.frames != null || opts.perSecond != null || opts.layout != null || opts.count != null ||
-            opts.tracks != null || opts.clips != null))
+            opts.tracks != null || opts.clips != null)))
       if (opts.layout != null && opts.layout !== 'frames' && opts.layout !== 'sheets') {
         throw new CliError("--layout takes 'frames' or 'sheets'.", EXIT.USAGE)
       }
@@ -278,7 +299,7 @@ export function registerView(program: Command): void {
         throw new CliError("--detector takes 'pointer' or 'face'.", EXIT.USAGE)
       }
       const reading = opts.renderId != null
-      const renders = render || sound || video || reading
+      const renders = render || sound || video || reading || comment
       // --save needs an image; imply --capture only when nothing else produces one.
       const capture = Boolean(opts.capture) || (Boolean(opts.save) && !renders && !clip)
       const result = await client.view({
@@ -297,6 +318,7 @@ export function registerView(program: Command): void {
         layout: opts.layout as 'frames' | 'sheets' | undefined,
         sound: sound || undefined,
         video: video || undefined,
+        commentId: opts.comment as string | undefined,
         renderId: opts.renderId as string | undefined,
         page: opts.page as number | undefined,
         wait: opts.wait as number | undefined,
@@ -336,7 +358,7 @@ export function registerView(program: Command): void {
           savedCount = 1
         } else if (renders && rendered?.status === 'pending') {
           // Still rendering: the summary says how to read it, and there is nothing to save yet.
-        } else if (renders && failure) {
+        } else if (renders && failure && !comment) {
           // The render was asked for and said why it has no image: that is the answer, not a missing snapshot.
           throw new CliError(failure, EXIT.GENERAL)
         } else if (clip) {

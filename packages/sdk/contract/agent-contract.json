@@ -1909,7 +1909,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Bring something into your own library or a new project. Pass exactly one source, and what comes back follows it. url: a file address (an image, video or audio file) becomes library media, free; a video page address on a supported site becomes library media too, and spends credits: the most its download may cost is held and it is charged for what arrived. pptxUrl (a PowerPoint or Google Slides file) or canvaDesignId (a Canva design, through the account's Canva connection) becomes a new canvas project with editable layers, free; cardId links it to its card in the same call. Pass getCost to see what an import would spend first: nothing runs and nothing is charged. Imported media is referenced by its outputId in generate_* and on a card via update_card. A media import still running at the end of the call returns pending: wait for it with get_status. A tracked post's video is not imported: analyze_content with kind video downloads it for analysis. Scopes: library:write for a url, editor:write for a project (and planner:write with cardId)."
+        "mcp": "Bring something into your own library or a new project. Pass exactly one source, and what comes back follows it. url: a file address (an image, video or audio file) becomes a file of your own in the library, as an upload does, free; a video page address on a supported site becomes one too, and spends credits: the most its download may cost is held and it is charged for what arrived. An imported file is named by fileName, or else by the name its source gives the file, and is renamed, described and filed into folders like any upload. pptxUrl (a PowerPoint or Google Slides file) or canvaDesignId (a Canva design, through the account's Canva connection) becomes a new canvas project with editable layers, free; cardId links it to its card in the same call. Pass getCost to see what an import would spend first: nothing runs and nothing is charged. Imported media is referenced by its outputId in generate_* and on a card via update_card. A media import still running at the end of the call returns pending: wait for it with get_status, which answers with the imported file's own media id. A tracked post's video is not imported: analyze_content with kind video downloads it for analysis. Scopes: library:write for a url, editor:write for a project (and planner:write with cardId)."
       },
       "effect": "create",
       "group": "media",
@@ -1929,7 +1929,7 @@
             "type": "string"
           },
           "fileName": {
-            "description": "With url: a file name (used for its extension).",
+            "description": "With url: the name the file takes in the library, its extension included. Without it, the file takes the name its source gives it.",
             "type": "string"
           },
           "getCost": {
@@ -3727,6 +3727,257 @@
         "readOnlyHint": true
       },
       "description": {
+        "inApp": "Read the comment threads on a project or card, a page at a time. Leave the item out for the project or card the user has open. Open threads by default; status asks for resolved or all. A thread is its first message and every reply, each message showing who wrote it and whether an agent did. needsReply is true when the latest message is a person's and nobody has answered it. A comment on a project points at something: a spot or box on the picture at a moment, the clips it touches, or a stretch of one track. Each thread gives the clips its anchor covered when it was placed and the clips it covers in the project as saved now, so a clip that has moved or left shows in only one of the two. A project's threads come in timeline order and can be narrowed to a stretch of seconds or to one slide; a card's come newest first. An agent works the open threads that need a reply and are addressed to no one: addressedTo lists the people the latest person's message names, and a thread that names someone belongs to that person, so it is read and reported but left to them.",
+        "mcp": "Read the comment threads on one project or card, a page at a time. Open threads by default; status asks for resolved or all. A thread is its first message and every reply, each message showing who wrote it and whether an agent did. needsReply is true when the latest message is a person's and nobody has answered it. A comment on a project points at something: a spot or box on the picture at a moment, the clips it touches, or a stretch of one track. Each thread gives the clips its anchor covered when it was placed and the clips it covers in the project as saved now, so a clip that has moved or left shows in only one of the two. A project's threads come in timeline order and can be narrowed to a stretch of seconds or to one slide; a card's come newest first. An agent works the open threads that need a reply and are addressed to no one: addressedTo lists the people the latest person's message names, and a thread that names someone belongs to that person, so it is read and reported but left to them. Pass the id of a thread's first message wherever a comment is named. Reading a project's comments requires the editor:read scope; a card's needs none."
+      },
+      "effect": "read",
+      "group": "media",
+      "inApp": {
+        "optional": {
+          "assetType": "The kind of item the user has open.",
+          "id": "The project or card the user has open."
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "assetType": {
+            "description": "The kind of item whose threads to read.",
+            "enum": [
+              "project",
+              "card"
+            ],
+            "type": "string"
+          },
+          "cursor": {
+            "description": "The previous page's cursor.",
+            "type": "string"
+          },
+          "fromSec": {
+            "description": "A project: only threads pointing at or after this second of the timeline.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "description": "The item's id.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many to return.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mentionsMe": {
+            "description": "Only threads in which a message names the caller.",
+            "type": "boolean"
+          },
+          "needsReply": {
+            "description": "Only threads that wait for a reply (true), or only those that do not (false).",
+            "type": "boolean"
+          },
+          "order": {
+            "description": "The sort direction.",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "type": "string"
+          },
+          "slideId": {
+            "description": "A canvas design: only threads on this slide.",
+            "type": "string"
+          },
+          "sort": {
+            "description": "The field to sort by.",
+            "enum": [
+              "startSec",
+              "createdAt"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "Which threads: open, resolved, or all. Default open.",
+            "enum": [
+              "open",
+              "resolved",
+              "all"
+            ],
+            "type": "string"
+          },
+          "toSec": {
+            "description": "A project: only threads pointing at or before this second of the timeline.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "assetType",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "list_comments",
+      "scopes": [],
+      "title": "List Comments"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": {
+        "inApp": "Write on a comment thread, as the action says. create starts a thread on a project or a card with a body; leave the item out for the one the user has open. On a project it also takes an anchor saying what the comment points at, and the expectedRevision the anchor was placed against, which refuses a project that has changed since so the anchor is placed again against the current timeline. reply adds a message to a thread (commentId, the id of its first message). resolve closes a thread, with an optional note written as a reply in the same step. reopen opens a resolved thread again. Name the people a message addresses in mentions, by the user ids messages carry; they must belong to the account. A message written here is marked as an agent's, so a person's thread stops waiting on a reply once it is answered. Comments are never deleted. Work a thread by replying with what changed and then resolving it. When a comment is unclear, ask in the thread instead of guessing: the latest message is then the agent's, so the thread waits on the person. A thread that names someone else is theirs to answer. Returns the whole thread.",
+        "mcp": "Write on a comment thread, as the action says. create starts a thread on a project or a card (assetType and id) with a body; on a project it also takes an anchor saying what the comment points at, and the expectedRevision the anchor was placed against, which refuses a project that has changed since so the anchor is placed again against the current timeline. reply adds a message to a thread (commentId, the id of its first message). resolve closes a thread, with an optional note written as a reply in the same step. reopen opens a resolved thread again. Name the people a message addresses in mentions, by the user ids messages carry; they must belong to the account. A message written here is marked as an agent's, so a person's thread stops waiting on a reply once it is answered. Comments are never deleted. Work a thread by replying with what changed and then resolving it. When a comment is unclear, ask in the thread instead of guessing: the latest message is then the agent's, so the thread waits on the person. A thread that names someone else is theirs to answer. Returns the whole thread. Requires the comments:write scope."
+      },
+      "effect": "create",
+      "group": "media",
+      "inApp": {
+        "optional": {
+          "assetType": "The kind of item the user has open.",
+          "id": "The project or card the user has open."
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "What to do: start a thread, reply to one, resolve one, or reopen one.",
+            "enum": [
+              "create",
+              "reply",
+              "resolve",
+              "reopen"
+            ],
+            "type": "string"
+          },
+          "anchor": {
+            "additionalProperties": false,
+            "description": "A project comment points at something. A card comment has no anchor.",
+            "properties": {
+              "clipIds": {
+                "description": "For target clips: the clips the comment is about.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "endSec": {
+                "description": "Where a stretch ends, in seconds. Left out, it is the start.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "h": {
+                "description": "The box height, as a fraction of the picture. A pin has none.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "slideId": {
+                "description": "For a canvas design: the slide the comment sits on, in place of a time.",
+                "type": "string"
+              },
+              "startSec": {
+                "description": "Where the comment sits on the timeline, in seconds. A pin or a box sits at one moment.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "target": {
+                "description": "What the comment points at: the picture at a moment or on a slide, chosen clips, or a stretch of one track.",
+                "enum": [
+                  "picture",
+                  "clips",
+                  "range"
+                ],
+                "type": "string"
+              },
+              "trackId": {
+                "description": "For target range: the one track the stretch sits on.",
+                "type": "string"
+              },
+              "w": {
+                "description": "The box width, as a fraction of the picture. A pin has none.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "x": {
+                "description": "The spot or the box corner, as a fraction of the picture width.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "y": {
+                "description": "The spot or the box corner, as a fraction of the picture height.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "target"
+            ],
+            "type": "object"
+          },
+          "assetType": {
+            "description": "The kind of item the comment is on.",
+            "enum": [
+              "project",
+              "card"
+            ],
+            "type": "string"
+          },
+          "body": {
+            "description": "The comment text.",
+            "type": "string"
+          },
+          "commentId": {
+            "description": "For reply, resolve and reopen: the id of the thread, which is the id of its first message.",
+            "type": "string"
+          },
+          "expectedRevision": {
+            "description": "A project: the revision the anchor was placed against. A project that has moved on since is refused, so the clips under the anchor are never read from a different timeline.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The item's id.",
+            "type": "string"
+          },
+          "mentions": {
+            "description": "The people the message names, by user id. They must be members of the account.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "A closing note, written as a reply in the same step.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "comment",
+      "scopes": [
+        "comments:write"
+      ],
+      "title": "Comment"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": {
         "mcp": "List the account's avatars. Each avatar has an imageUrl (its base look) and a defaultVoiceId, which feed generate_video with a lip-sync model. Call get_avatar for full detail and the avatar's looks."
       },
       "effect": "read",
@@ -3894,6 +4145,72 @@
           "description": {
             "description": "What the avatar is, in words. An empty string clears it.",
             "type": "string"
+          },
+          "imageCrop": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "height": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "rotation": {
+                    "anyOf": [
+                      {
+                        "const": 0,
+                        "type": "number"
+                      },
+                      {
+                        "const": 90,
+                        "type": "number"
+                      },
+                      {
+                        "const": 180,
+                        "type": "number"
+                      },
+                      {
+                        "const": 270,
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "v": {
+                    "const": 1,
+                    "type": "number"
+                  },
+                  "width": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "x": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "y": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "height",
+                  "rotation",
+                  "v",
+                  "width",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the profile photo is cropped, as a square crop value; null centers it. A new profile photo without a crop is centered."
           },
           "name": {
             "description": "New name, at least 3 characters.",
@@ -4446,6 +4763,72 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "coverCrop": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "height": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "rotation": {
+                    "anyOf": [
+                      {
+                        "const": 0,
+                        "type": "number"
+                      },
+                      {
+                        "const": 90,
+                        "type": "number"
+                      },
+                      {
+                        "const": 180,
+                        "type": "number"
+                      },
+                      {
+                        "const": 270,
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "v": {
+                    "const": 1,
+                    "type": "number"
+                  },
+                  "width": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "x": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "y": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "height",
+                  "rotation",
+                  "v",
+                  "width",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the cover is cropped, as a crop value; null centers it. Send it with a cover change or alone."
+          },
           "coverUrl": {
             "description": "A cover image URL for the space tile.",
             "type": "string"
@@ -4485,6 +4868,72 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "coverCrop": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "height": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "rotation": {
+                    "anyOf": [
+                      {
+                        "const": 0,
+                        "type": "number"
+                      },
+                      {
+                        "const": 90,
+                        "type": "number"
+                      },
+                      {
+                        "const": 180,
+                        "type": "number"
+                      },
+                      {
+                        "const": 270,
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "v": {
+                    "const": 1,
+                    "type": "number"
+                  },
+                  "width": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "x": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "y": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "height",
+                  "rotation",
+                  "v",
+                  "width",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the cover is cropped, as a crop value; null centers it. Send it with a cover change or alone."
+          },
           "coverUrl": {
             "description": "A new cover image URL. Pass an empty string to remove the cover entirely.",
             "type": "string"
@@ -4889,6 +5338,72 @@
             "description": "What kind of content the card holds, in a word.",
             "type": "string"
           },
+          "coverCrop": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "height": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "rotation": {
+                    "anyOf": [
+                      {
+                        "const": 0,
+                        "type": "number"
+                      },
+                      {
+                        "const": 90,
+                        "type": "number"
+                      },
+                      {
+                        "const": 180,
+                        "type": "number"
+                      },
+                      {
+                        "const": 270,
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "v": {
+                    "const": 1,
+                    "type": "number"
+                  },
+                  "width": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "x": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "y": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "height",
+                  "rotation",
+                  "v",
+                  "width",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the cover is cropped, as a crop value; null centers it. Send it with a cover change or alone."
+          },
           "coverOutputId": {
             "description": "A media token (short id, output id or first 8 characters, optionally with \"-N\") for the cover, resolved to its URL. Use this or coverUrl.",
             "type": "string"
@@ -5052,6 +5567,72 @@
           "contentType": {
             "description": "What kind of content the card holds, in a word. An empty string clears it.",
             "type": "string"
+          },
+          "coverCrop": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "height": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "rotation": {
+                    "anyOf": [
+                      {
+                        "const": 0,
+                        "type": "number"
+                      },
+                      {
+                        "const": 90,
+                        "type": "number"
+                      },
+                      {
+                        "const": 180,
+                        "type": "number"
+                      },
+                      {
+                        "const": 270,
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "v": {
+                    "const": 1,
+                    "type": "number"
+                  },
+                  "width": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "type": "number"
+                  },
+                  "x": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "y": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "height",
+                  "rotation",
+                  "v",
+                  "width",
+                  "x",
+                  "y"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the cover is cropped, as a crop value; null centers it. Send it with a cover change or alone."
           },
           "coverOutputId": {
             "description": "A media token (short id, output id or first 8 characters, optionally with \"-N\") for the cover, resolved to its URL.",
@@ -6800,7 +7381,7 @@
             "type": "integer"
           },
           "linkage": {
-            "description": "Video projects only: whether clips on other tracks follow the main track's ripple and are deleted with the main clip they sit on.",
+            "description": "Video projects only: whether clips on the linked tracks follow the main track's ripple, and whether deleting a main-track clip also deletes the clips on those tracks that start inside it. A single delete can leave them with withLinked: false without changing this setting.",
             "type": "boolean"
           },
           "linkedTracks": {
@@ -7070,6 +7651,43 @@
         "editor:read"
       ],
       "title": "Get Export"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": {
+        "mcp": "PERMANENTLY delete one export: its rendered file is removed from storage and its public share page stops working. This is irreversible, and the project itself is unchanged. An export that is still running is refused: wait for it with get_status (kind export) first. You must pass confirm: true to proceed. Requires the editor:write scope."
+      },
+      "effect": "destructive",
+      "group": "editor",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Must be true to confirm the irreversible permanent delete.",
+            "type": "boolean"
+          },
+          "exportId": {
+            "description": "The export to permanently delete, from list_exports or export. Either its short id or its UUID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm",
+          "exportId"
+        ],
+        "type": "object"
+      },
+      "name": "delete_export",
+      "scopes": [
+        "editor:write"
+      ],
+      "title": "Delete Export"
     },
     {
       "annotations": {
@@ -7389,8 +8007,8 @@
         "readOnlyHint": false
       },
       "description": {
-        "inApp": "Edit a video timeline with a batch of operations, the same ones every ContentHero agent uses, applied by the server and shown in the open editor at once. Each operation is an object with an `op` name and its fields. get_schema kind 'timeline' lists every operation with its shape and the rules they all follow; read an operation in full by its name before using one you have not read, and build a clip from its type's example there. A code clip imports project modules, which an operation sets or copies from another of your projects. Read clip, track and transition ids from the editorContext system message. A batch is ordered and atomic: when any operation is refused, nothing is stored, and the result says which and why. The result reports each operation, with what the compiler found in any code an operation wrote, and what the edit left in the project that may not render as intended, clip by clip. Prefer an edit the person can review and turn back over one that cannot be reversed, and make a destructive one only when they asked for it. A clip's length on the timeline follows its source and its speed: change its speed, not its length. Project settings change with update_project. expectedRevision is the project revision you last read, and it means the same on update_project, update_timeline and update_canvas. An edit built on an older revision still applies when no change since touched what it touches. When one did, nothing is written and the answer is a conflict naming the current revision and what overlapped: read the project again and redo the edit. Omit it to apply to the project as it is. Every edit can be undone, and each returns the new revision. A retry that repeats the same operation id returns the revision already committed and never applies the batch twice.",
-        "mcp": "Edit a video timeline with a batch of operations, the same ones every ContentHero agent uses, applied by the server and shown in the open editor at once. Each operation is an object with an `op` name and its fields. get_schema kind 'timeline' lists every operation with its shape and the rules they all follow; read an operation in full by its name before using one you have not read, and build a clip from its type's example there. A code clip imports project modules, which an operation sets or copies from another of your projects. Read clip, track and transition ids from get_project. A batch is ordered and atomic: when any operation is refused, nothing is stored, and the result says which and why. The result reports each operation, with what the compiler found in any code an operation wrote, and what the edit left in the project that may not render as intended, clip by clip. Prefer an edit the person can review and turn back over one that cannot be reversed, and make a destructive one only when they asked for it. A clip's length on the timeline follows its source and its speed: change its speed, not its length. Project settings change with update_project. expectedRevision is the project revision you last read, and it means the same on update_project, update_timeline and update_canvas. An edit built on an older revision still applies when no change since touched what it touches. When one did, nothing is written and the answer is a conflict naming the current revision and what overlapped: read the project again and redo the edit. Omit it to apply to the project as it is. Every edit can be undone, and each returns the new revision. A retry that repeats the same operation id returns the revision already committed and never applies the batch twice. Requires the editor:write scope."
+        "inApp": "Edit a video timeline with a batch of operations, the same ones every ContentHero agent uses, applied by the server and shown in the open editor at once. Each operation is an object with an `op` name and its fields. get_schema kind 'timeline' lists every operation with its shape and the rules they all follow; read an operation in full by its name before using one you have not read, and build a clip from its type's example there. A code clip imports project modules, which an operation sets or copies from another of your projects. Read clip, track and transition ids from the editorContext system message. A batch is ordered and atomic: when any operation is refused, nothing is stored, and the result says which and why. The result reports each operation, with what the compiler found in any code an operation wrote, and what the edit left in the project that may not render as intended, clip by clip. Prefer an edit the person can review and turn back over one that cannot be reversed, and make a destructive one only when they asked for it. With linkage on, deleting a main-track clip also deletes every clip on a linked track that starts inside it, whatever its length; a delete's withLinked: false leaves those clips, and every delete's result names each clip it removed beyond the ones it names. dryRun applies the batch without saving it and answers what it would do, side effects included. A clip's length on the timeline follows its source and its speed: change its speed, not its length. Project settings change with update_project. expectedRevision is the project revision you last read, and it means the same on update_project, update_timeline and update_canvas. An edit built on an older revision still applies when no change since touched what it touches. When one did, nothing is written and the answer is a conflict naming the current revision and what overlapped: read the project again and redo the edit. Omit it to apply to the project as it is. Every edit can be undone, and each returns the new revision. A retry that repeats the same operation id returns the revision already committed and never applies the batch twice.",
+        "mcp": "Edit a video timeline with a batch of operations, the same ones every ContentHero agent uses, applied by the server and shown in the open editor at once. Each operation is an object with an `op` name and its fields. get_schema kind 'timeline' lists every operation with its shape and the rules they all follow; read an operation in full by its name before using one you have not read, and build a clip from its type's example there. A code clip imports project modules, which an operation sets or copies from another of your projects. Read clip, track and transition ids from get_project. A batch is ordered and atomic: when any operation is refused, nothing is stored, and the result says which and why. The result reports each operation, with what the compiler found in any code an operation wrote, and what the edit left in the project that may not render as intended, clip by clip. Prefer an edit the person can review and turn back over one that cannot be reversed, and make a destructive one only when they asked for it. With linkage on, deleting a main-track clip also deletes every clip on a linked track that starts inside it, whatever its length; a delete's withLinked: false leaves those clips, and every delete's result names each clip it removed beyond the ones it names. dryRun applies the batch without saving it and answers what it would do, side effects included. A clip's length on the timeline follows its source and its speed: change its speed, not its length. Project settings change with update_project. expectedRevision is the project revision you last read, and it means the same on update_project, update_timeline and update_canvas. An edit built on an older revision still applies when no change since touched what it touches. When one did, nothing is written and the answer is a conflict naming the current revision and what overlapped: read the project again and redo the edit. Omit it to apply to the project as it is. Every edit can be undone, and each returns the new revision. A retry that repeats the same operation id returns the revision already committed and never applies the batch twice. Requires the editor:write scope."
       },
       "effect": "destructive",
       "group": "editor",
@@ -7402,6 +8020,10 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "dryRun": {
+            "description": "Apply the operations without saving them: the answer reports what the batch would do, each operation as it would apply or be refused and every clip a delete would remove beyond the ones it names, and the project is left unchanged.",
+            "type": "boolean"
+          },
           "expectedRevision": {
             "description": "The project revision you last read, from get_project or the last edit. An older one still applies when nothing since touched what the edit touches; otherwise nothing is written and the conflict names the current revision and what overlapped. Omit to apply to the project as it is.",
             "maximum": 9007199254740991,
@@ -7613,7 +8235,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List the templates you can place: ContentHero's and the user's own (the editor's Elements panel), without their code, a page at a time. Each is code, a shape, an animated emoji or a logo, with its category, version and default size. Logos are listed only with kind logo, and search finds one by name or alias across the whole logo library. Place one with an insert_template op in update_timeline or update_canvas, branded with the project's brand kit; a logo's id is its slug; the logo library is a curated set kept in the product, so a brand's own logos are added through update_brand_kit; read one whole with get_template. Requires the editor:read scope."
+        "mcp": "List the templates you can place: ContentHero's and the user's own (the editor's Elements panel), without their code, a page at a time. Each is code, a shape, an animated emoji or a logo, with its category, version and default size. Logos are listed only with kind logo, and search finds one by name or alias across the whole logo library. Place one with an insert_template op in update_timeline or update_canvas, branded with the project's brand kit; a logo's id is its slug; the logo library is a curated set kept in the product, so a brand's own logos are added through update_brand_kit; read one whole with get_template. With projectId, the elements of the style libraries come first, as that project sees them (its pinned versions, else each library's newest), each with an id that insert_template places; scope style lists only those. Requires the editor:read scope."
       },
       "effect": "read",
       "group": "editor",
@@ -7656,11 +8278,17 @@
             "minimum": 1,
             "type": "integer"
           },
+          "projectId": {
+            "description": "A project, to read style elements as that project sees them: its pinned library versions, or each library's newest version where it has not pinned one.",
+            "minLength": 1,
+            "type": "string"
+          },
           "scope": {
-            "description": "system is ContentHero's, user is the user's own; all (the default) is both.",
+            "description": "system is ContentHero's, user is the user's own, style is the elements of the style libraries and needs projectId; all (the default) is the stored ones, plus the style elements when projectId is given.",
             "enum": [
               "system",
               "user",
+              "style",
               "all"
             ],
             "type": "string"
@@ -7686,13 +8314,18 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Read one template whole: its code, props, controls (each prop's control, and the brand value it takes when placed), default size and lineage. Someone else's template is not found. Requires the editor:read scope."
+        "mcp": "Read one template whole: its code, props, controls (each prop's control, and the brand value it takes when placed), default size and lineage. Someone else's template is not found. A style element's id names its library and element; with projectId it reads from that project's pinned version, else the library's newest. Requires the editor:read scope."
       },
       "effect": "read",
       "group": "editor",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "projectId": {
+            "description": "A project, to read style elements as that project sees them: its pinned library versions, or each library's newest version where it has not pinned one.",
+            "minLength": 1,
+            "type": "string"
+          },
           "templateId": {
             "description": "The template id, from list_templates.",
             "type": "string"
@@ -7794,8 +8427,7 @@
                 "type": "string"
               },
               "projectId": {
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "minLength": 1,
                 "type": "string"
               }
             },
@@ -8193,7 +8825,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List the style libraries on this account. A style library is shared code that projects pin and import: components, design tokens, motion and sound cues, never a CSS style. Each entry gives its name, description, latest version and when it was last updated. Archived libraries are left out unless archived is true. Returns a page at a time; pass the answer's cursor for the next."
+        "mcp": "List the style libraries on this account, and ContentHero's own, which every account can read and pin. A style library is shared code that projects pin and import: components, design tokens, motion and sound cues, never a CSS style. Each entry gives its name, scope (account or system), description, latest version and when it was last updated. Archived libraries are left out unless archived is true. Scope narrows the list to one kind. Returns a page at a time; pass the answer's cursor for the next."
       },
       "effect": "read",
       "group": "editor",
@@ -8219,6 +8851,14 @@
             "enum": [
               "asc",
               "desc"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "Only this account's own style libraries (account) or only ContentHero's (system). Both when absent.",
+            "enum": [
+              "account",
+              "system"
             ],
             "type": "string"
           },
@@ -8249,7 +8889,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Read one style library by name: its description and every published version with its notes, newest first. With a version, read that version's modules instead, each by name with its code. A published version never changes. A project uses a library only after set_style_library pins a version in it."
+        "mcp": "Read one style library, named by its id, its short id or its name: its description, the published versions with their notes (newest first), the projects pinning it, and one version (the newest, or version) as a manifest: each module with its size and the names it exports, and the elements the version provides. No code is sent until module names one module of that version, which comes back whole. A published version never changes. A project uses a library only after set_style_library pins a version in it."
       },
       "effect": "read",
       "group": "editor",
@@ -8266,19 +8906,24 @@
             "minimum": 1,
             "type": "integer"
           },
-          "name": {
-            "description": "The style library name.",
+          "module": {
+            "description": "A module of that version to read with its code. Absent sends no code: the version's manifest and what each module exports.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "styleLibraryId": {
+            "description": "The style library's id, short id or name, from list_style_libraries.",
             "type": "string"
           },
           "version": {
-            "description": "The version to read, with each module's code.",
+            "description": "The version to read. The newest when absent.",
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
           }
         },
         "required": [
-          "name"
+          "styleLibraryId"
         ],
         "type": "object"
       },
@@ -8294,7 +8939,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Create a style library on this account, and publish its first version when modules are sent. A style library is shared code, not a CSS style. Its modules come from `modules` sent inline, from `fromProject` (modules of one project, read from its saved state, with imports between them rewritten to the library's own), or both; a name sent by both is refused. A library module may import the sandbox's modules and its own library's modules, never a project module. The name is fixed once created, because the code of every clip that imports the library names it. Publishing runs the same checks as saving a project module: code that does not compile, an import it cannot resolve, or a module that reads something another module does not provide is refused with the reason."
+        "mcp": "Create a style library on this account, and publish its first version when modules are sent. A style library is shared code, not a CSS style. Its modules come from `modules` sent inline, from `fromProject` (modules of one project, read from its saved state, with imports between them rewritten to the library's own), or both; a name sent by both is refused. `elements` declares what the version provides to a project beyond its code: each entry names a module and one of its named exports, and is a placeable clip or a transition, checked at publish like the modules. A library module may import the sandbox's modules and its own library's modules, never a project module. The name is fixed once created, because the code of every clip that imports the library names it. Publishing runs the same checks as saving a project module: code that does not compile, an import it cannot resolve, or a module that reads something another module does not provide is refused with the reason."
       },
       "effect": "create",
       "group": "editor",
@@ -8304,6 +8949,362 @@
           "description": {
             "description": "What the style library is for.",
             "type": "string"
+          },
+          "elements": {
+            "description": "The version's elements. Absent keeps the base version's; an array replaces them; an empty array clears them.",
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "category": {
+                      "description": "Its category in the Elements panel.",
+                      "enum": [
+                        "name-card",
+                        "headline",
+                        "caption",
+                        "cta",
+                        "quote",
+                        "intro",
+                        "outro",
+                        "overlay",
+                        "annotation",
+                        "frame",
+                        "counter",
+                        "waveform",
+                        "playback-progress",
+                        "shapes",
+                        "emoji",
+                        "background",
+                        "logo",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    "coverage": {
+                      "description": "full: the whole frame; partial: a box of widthFraction by heightFraction.",
+                      "enum": [
+                        "full",
+                        "partial"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "What it is for.",
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    "durationSeconds": {
+                      "description": "How long it lasts when placed, in seconds.",
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "export": {
+                      "description": "The named export of that module that is the element.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "heightFraction": {
+                      "anyOf": [
+                        {
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Its default height, a fraction of the canvas's."
+                    },
+                    "kind": {
+                      "const": "code",
+                      "type": "string"
+                    },
+                    "module": {
+                      "description": "The module of this version that holds it.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The element's name, unique in the version.",
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "previewSecond": {
+                      "description": "The second of its own timeline its card shows.",
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "propsSchema": {
+                      "additionalProperties": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "brand": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "primary",
+                                  "secondary",
+                                  "tertiary",
+                                  "accent",
+                                  "headingFont",
+                                  "bodyFont",
+                                  "horizontalLogo",
+                                  "iconLogo",
+                                  "brandName",
+                                  "projectTitle"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "const": false,
+                                "type": "boolean"
+                              }
+                            ],
+                            "description": "The brand value this property takes when the template is placed with a brand kit: one of primary, secondary, tertiary, accent, headingFont, bodyFont, horizontalLogo, iconLogo, brandName, projectTitle. false keeps a property whose name would bind it (primaryColor, fontFamily, ...) unbound."
+                          },
+                          "control": {
+                            "description": "The control the property is edited with. clip: a video or image the graphic plays inside itself (lib/editor/clip-prop.ts): no value is what is beneath the graphic on the timeline during its span (its video and image clips); { clips: [clip ids] } names timeline clips; { media, type, from } is a library file (media: its id or media short id, its url, or its reference; all are stored as the reference), type video (played from that many seconds into the file) or image. The code draws it with TimelineClip source={the prop}.",
+                            "enum": [
+                              "number",
+                              "text",
+                              "longtext",
+                              "color",
+                              "boolean",
+                              "select",
+                              "mediaUrl",
+                              "clip",
+                              "font",
+                              "colorArray",
+                              "gradient",
+                              "emoji",
+                              "logo",
+                              "passthrough"
+                            ],
+                            "type": "string"
+                          },
+                          "default": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "items": {},
+                                "type": "array"
+                              },
+                              {
+                                "additionalProperties": {},
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "keyframe": {
+                            "type": "boolean"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "max": {
+                            "type": "number"
+                          },
+                          "min": {
+                            "type": "number"
+                          },
+                          "nullable": {
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "number"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "value"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "order": {
+                            "type": "number"
+                          },
+                          "sliderMiddle": {
+                            "type": "number"
+                          },
+                          "step": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "control",
+                          "label"
+                        ],
+                        "type": "object"
+                      },
+                      "description": "Each prop's control.",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "resize": {
+                      "description": "scale keeps its proportions in any box; reflow lays out again in the box it is given.",
+                      "enum": [
+                        "scale",
+                        "reflow"
+                      ],
+                      "type": "string"
+                    },
+                    "tags": {
+                      "description": "Words it is found by.",
+                      "items": {
+                        "maxLength": 60,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 30,
+                      "type": "array"
+                    },
+                    "title": {
+                      "description": "Its title in the panel.",
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "widthFraction": {
+                      "anyOf": [
+                        {
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Its default width, a fraction of the canvas's."
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "coverage",
+                    "description",
+                    "durationSeconds",
+                    "export",
+                    "heightFraction",
+                    "kind",
+                    "module",
+                    "name",
+                    "previewSecond",
+                    "propsSchema",
+                    "resize",
+                    "tags",
+                    "title",
+                    "widthFraction"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": {
+                      "description": "What it is for.",
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    "durationSeconds": {
+                      "description": "How long it lasts; absent uses the default of its use.",
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "export": {
+                      "description": "The named export of that module that is the element.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "family": {
+                      "description": "What its style changes: opacity, transform or mask.",
+                      "enum": [
+                        "opacity",
+                        "transform",
+                        "mask"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "transition",
+                      "type": "string"
+                    },
+                    "module": {
+                      "description": "The module of this version that holds it.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The element's name, unique in the version.",
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "tags": {
+                      "description": "Words it is found by.",
+                      "items": {
+                        "maxLength": 60,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 30,
+                      "type": "array"
+                    },
+                    "title": {
+                      "description": "Its title in the panel.",
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "description",
+                    "export",
+                    "family",
+                    "kind",
+                    "module",
+                    "name",
+                    "tags",
+                    "title"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
           },
           "fromProject": {
             "additionalProperties": false,
@@ -8392,7 +9393,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Publish the next version of a style library, edit its description, or both. A published version never changes: publishing adds one, and `notes` says what changed. Send modules inline (`code`, `edits` against `baseVersion`, or `null` to drop a module), from a project with `fromProject`, or both. A project that pins an earlier version is untouched until its own set_style_library moves it. Archive a style library with the archive tool, never by deleting: its versions are kept so every project that pins one still renders."
+        "mcp": "Publish the next version of a style library, edit its description, or both. A published version never changes: publishing adds one, and `notes` says what changed. Send modules inline (`code`, `edits` against `baseVersion`, or `null` to drop a module), from a project with `fromProject`, or both. Send `elements` to declare what the version provides: absent keeps the elements of the base version, a list replaces them, an empty list clears them. A project that pins an earlier version is untouched until its own set_style_library moves it. Archive a style library with the archive tool, never by deleting: its versions are kept so every project that pins one still renders."
       },
       "effect": "update",
       "group": "editor",
@@ -8411,6 +9412,362 @@
               "string",
               "null"
             ]
+          },
+          "elements": {
+            "description": "The version's elements. Absent keeps the base version's; an array replaces them; an empty array clears them.",
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "category": {
+                      "description": "Its category in the Elements panel.",
+                      "enum": [
+                        "name-card",
+                        "headline",
+                        "caption",
+                        "cta",
+                        "quote",
+                        "intro",
+                        "outro",
+                        "overlay",
+                        "annotation",
+                        "frame",
+                        "counter",
+                        "waveform",
+                        "playback-progress",
+                        "shapes",
+                        "emoji",
+                        "background",
+                        "logo",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    "coverage": {
+                      "description": "full: the whole frame; partial: a box of widthFraction by heightFraction.",
+                      "enum": [
+                        "full",
+                        "partial"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "What it is for.",
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    "durationSeconds": {
+                      "description": "How long it lasts when placed, in seconds.",
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "export": {
+                      "description": "The named export of that module that is the element.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "heightFraction": {
+                      "anyOf": [
+                        {
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Its default height, a fraction of the canvas's."
+                    },
+                    "kind": {
+                      "const": "code",
+                      "type": "string"
+                    },
+                    "module": {
+                      "description": "The module of this version that holds it.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The element's name, unique in the version.",
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "previewSecond": {
+                      "description": "The second of its own timeline its card shows.",
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "propsSchema": {
+                      "additionalProperties": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "brand": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "primary",
+                                  "secondary",
+                                  "tertiary",
+                                  "accent",
+                                  "headingFont",
+                                  "bodyFont",
+                                  "horizontalLogo",
+                                  "iconLogo",
+                                  "brandName",
+                                  "projectTitle"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "const": false,
+                                "type": "boolean"
+                              }
+                            ],
+                            "description": "The brand value this property takes when the template is placed with a brand kit: one of primary, secondary, tertiary, accent, headingFont, bodyFont, horizontalLogo, iconLogo, brandName, projectTitle. false keeps a property whose name would bind it (primaryColor, fontFamily, ...) unbound."
+                          },
+                          "control": {
+                            "description": "The control the property is edited with. clip: a video or image the graphic plays inside itself (lib/editor/clip-prop.ts): no value is what is beneath the graphic on the timeline during its span (its video and image clips); { clips: [clip ids] } names timeline clips; { media, type, from } is a library file (media: its id or media short id, its url, or its reference; all are stored as the reference), type video (played from that many seconds into the file) or image. The code draws it with TimelineClip source={the prop}.",
+                            "enum": [
+                              "number",
+                              "text",
+                              "longtext",
+                              "color",
+                              "boolean",
+                              "select",
+                              "mediaUrl",
+                              "clip",
+                              "font",
+                              "colorArray",
+                              "gradient",
+                              "emoji",
+                              "logo",
+                              "passthrough"
+                            ],
+                            "type": "string"
+                          },
+                          "default": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "items": {},
+                                "type": "array"
+                              },
+                              {
+                                "additionalProperties": {},
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "keyframe": {
+                            "type": "boolean"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "max": {
+                            "type": "number"
+                          },
+                          "min": {
+                            "type": "number"
+                          },
+                          "nullable": {
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "number"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "value"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "order": {
+                            "type": "number"
+                          },
+                          "sliderMiddle": {
+                            "type": "number"
+                          },
+                          "step": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "control",
+                          "label"
+                        ],
+                        "type": "object"
+                      },
+                      "description": "Each prop's control.",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "resize": {
+                      "description": "scale keeps its proportions in any box; reflow lays out again in the box it is given.",
+                      "enum": [
+                        "scale",
+                        "reflow"
+                      ],
+                      "type": "string"
+                    },
+                    "tags": {
+                      "description": "Words it is found by.",
+                      "items": {
+                        "maxLength": 60,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 30,
+                      "type": "array"
+                    },
+                    "title": {
+                      "description": "Its title in the panel.",
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "widthFraction": {
+                      "anyOf": [
+                        {
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Its default width, a fraction of the canvas's."
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "coverage",
+                    "description",
+                    "durationSeconds",
+                    "export",
+                    "heightFraction",
+                    "kind",
+                    "module",
+                    "name",
+                    "previewSecond",
+                    "propsSchema",
+                    "resize",
+                    "tags",
+                    "title",
+                    "widthFraction"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": {
+                      "description": "What it is for.",
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    "durationSeconds": {
+                      "description": "How long it lasts; absent uses the default of its use.",
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "export": {
+                      "description": "The named export of that module that is the element.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "family": {
+                      "description": "What its style changes: opacity, transform or mask.",
+                      "enum": [
+                        "opacity",
+                        "transform",
+                        "mask"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "transition",
+                      "type": "string"
+                    },
+                    "module": {
+                      "description": "The module of this version that holds it.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The element's name, unique in the version.",
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "tags": {
+                      "description": "Words it is found by.",
+                      "items": {
+                        "maxLength": 60,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 30,
+                      "type": "array"
+                    },
+                    "title": {
+                      "description": "Its title in the panel.",
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "description",
+                    "export",
+                    "family",
+                    "kind",
+                    "module",
+                    "name",
+                    "tags",
+                    "title"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
           },
           "fromProject": {
             "additionalProperties": false,
@@ -8473,17 +9830,17 @@
             },
             "type": "object"
           },
-          "name": {
-            "description": "The style library name.",
-            "type": "string"
-          },
           "notes": {
             "description": "What this version changes.",
+            "type": "string"
+          },
+          "styleLibraryId": {
+            "description": "The style library's id, short id or name, from list_style_libraries.",
             "type": "string"
           }
         },
         "required": [
-          "name"
+          "styleLibraryId"
         ],
         "type": "object"
       },
@@ -9055,8 +10412,8 @@
         "readOnlyHint": true
       },
       "description": {
-        "inApp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app: the active surface, the focused element, the playhead and the selection, from the most recently active session, with the live participants. capture adds a picture of the user's screen as shown now, including unsaved and transient state; it takes a moment and briefly interrupts the page. render shows your work as it will play, rendered from the saved project: one composed frame or slide, the one in focus unless frame, slideId or slideIndex names another; for a timeline, frames, a count over a range, or perSecond over a range name several. count spreads that many frames from the first frame of the window to its last; perSecond steps from the first; frames and atSec are exact. Several frames come back one by one when they fit one result and otherwise as contact sheets with each frame labeled under its tile, in pages; nothing caps how many. width is the width of each image returned, the crop's when a region is named; without width a region comes back at native pixels. Each image names the frames it shows, sampled says how many were rendered, and anything the server changed is listed in adjusted with why. A contact sheet is a lossy, downscaled copy of its frames: use it to look, never to measure or to test whether two renders differ, because compression and scaling alter pixels that did not change. A difference found between sheets is not evidence of a difference between frames. trackIds and clipIds render only those tracks and clips, picture and sound, on the timeline's own frame numbers, leaving the project untouched, so the person can keep editing while you review. sound renders a range of the mix as an export mixes it, before an export's delivery leveling, and measures it (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and a link to the audio. Its sound is also analyzed and rendered as one evidence sheet, as a source's window is below, on the sound's own seconds from the start of the range; the measurement stays the loudness to deliver by. video watches a range play with its sound. To see and hear a source rather than your edit, name a clip of the user's with assetId (the id get_project reports in a clip's source) or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it, and window it with fromSec and toSec in its own seconds. A post's image slide, named with contentId and slide, comes back as its image at width, with nothing to download first. A source's frames follow the same rules as your edit's, labeled with their seconds. A source read carries the source alone, and only the parts asked for. sound measures the window as it is, beside any frames; with video you watch it play. With sound, a stored source's window also carries its sound analysis for that window: speech, sound candidates with their measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, and each stem's level; made once per file, and made the first time its sound is read. The window also comes as one evidence sheet: its frames, the spoken words and a spectrogram strip per stem on one time axis, each sound candidate marked by its number. A candidate is measured, never named: judge what it is from its strip and its descriptors. find, where and picture ask a source, or a project's window over fromFrame and toFrame, of its picture analysis and answer in numbers rather than images, so a view with only them returns no frames. A file's picture analysis is made once and shared: a coarse one, one picture per shot, exists from upload, and the full one is made the first time the file is studied; until the full one is ready, the answer says it is coarse and how the full one stands. Every list in their answer comes a page at a time: limit sets how many of each list a page holds, and passing the answer's nextCursor back as cursor reads the next page of all of them. Anything not ready yet (a render's page, a sound analysis, an evidence sheet, a where) says when it started, when it is expected, the exact inputs that read it again (readWith, or the same inputs again when it names none), and why it has not ended when it is blocked or late. Read it again with exactly those inputs. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. When the user is charged credits for what a view made, the answer says how many. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. A video is watched whole, so the longest you can watch is the most video your context holds at once; watch a longer stretch in parts.",
-        "mcp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app: the active surface, the focused element, the playhead and the selection, from the most recently active session, with the live participants. capture adds a picture of the user's screen as shown now, including unsaved and transient state; it takes a moment and briefly interrupts the page. render shows your work as it will play, rendered from the saved project: one composed frame or slide, the one in focus unless frame, slideId or slideIndex names another; for a timeline, frames, a count over a range, or perSecond over a range name several. count spreads that many frames from the first frame of the window to its last; perSecond steps from the first; frames and atSec are exact. Several frames come back one by one when they fit one result and otherwise as contact sheets with each frame labeled under its tile, in pages; nothing caps how many. width is the width of each image returned, the crop's when a region is named; without width a region comes back at native pixels. Each image names the frames it shows, sampled says how many were rendered, and anything the server changed is listed in adjusted with why. A contact sheet is a lossy, downscaled copy of its frames: use it to look, never to measure or to test whether two renders differ, because compression and scaling alter pixels that did not change. A difference found between sheets is not evidence of a difference between frames. trackIds and clipIds render only those tracks and clips, picture and sound, on the timeline's own frame numbers, leaving the project untouched, so the person can keep editing while you review. sound renders a range of the mix as an export mixes it, before an export's delivery leveling, and measures it (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and a link to the audio. Its sound is also analyzed and rendered as one evidence sheet, as a source's window is below, on the sound's own seconds from the start of the range; the measurement stays the loudness to deliver by. video watches a range play with its sound; where video cannot be received, as here, it returns frames across the range and the sound measured. To see and hear a source rather than your edit, name a clip of the user's with assetId (the id get_project reports in a clip's source) or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it, and window it with fromSec and toSec in its own seconds. A post's image slide, named with contentId and slide, comes back as its image at width, with nothing to download first. A source's frames follow the same rules as your edit's, labeled with their seconds. A source read carries the source alone, and only the parts asked for. sound measures the window as it is, beside any frames; with video you watch it play. With sound, a stored source's window also carries its sound analysis for that window: speech, sound candidates with their measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, and each stem's level; made once per file, and made the first time its sound is read. The window also comes as one evidence sheet: its frames, the spoken words and a spectrogram strip per stem on one time axis, each sound candidate marked by its number. A candidate is measured, never named: judge what it is from its strip and its descriptors. find, where and picture ask a source, or a project's window over fromFrame and toFrame, of its picture analysis and answer in numbers rather than images, so a view with only them returns no frames. A file's picture analysis is made once and shared: a coarse one, one picture per shot, exists from upload, and the full one is made the first time the file is studied; until the full one is ready, the answer says it is coarse and how the full one stands. Every list in their answer comes a page at a time: limit sets how many of each list a page holds, and passing the answer's nextCursor back as cursor reads the next page of all of them. Anything not ready yet (a render's page, a sound analysis, an evidence sheet, a where) says when it started, when it is expected, the exact inputs that read it again (readWith, or the same inputs again when it names none), and why it has not ended when it is blocked or late. Read it again with exactly those inputs. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. When the user is charged credits for what a view made, the answer says how many. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. Requires the context:read scope."
+        "inApp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app: the active surface, the focused element, the playhead and the selection, from the most recently active session, with the live participants. capture adds a picture of the user's screen as shown now, including unsaved and transient state; it takes a moment and briefly interrupts the page. render shows your work as it will play, rendered from the saved project: one composed frame or slide, the one in focus unless frame, slideId or slideIndex names another; for a timeline, frames, a count over a range, or perSecond over a range name several. count spreads that many frames from the first frame of the window to its last; perSecond steps from the first; frames and atSec are exact. Several frames come back one by one when they fit one result and otherwise as contact sheets with each frame labeled under its tile, in pages; nothing caps how many. width is the width of each image returned, the crop's when a region is named; without width a region comes back at native pixels. Each image names the frames it shows, sampled says how many were rendered, and anything the server changed is listed in adjusted with why. A contact sheet is a lossy, downscaled copy of its frames: use it to look, never to measure or to test whether two renders differ, because compression and scaling alter pixels that did not change. A difference found between sheets is not evidence of a difference between frames. trackIds and clipIds render only those tracks and clips, picture and sound, on the timeline's own frame numbers, leaving the project untouched, so the person can keep editing while you review. sound renders a range of the mix as an export mixes it, before an export's delivery leveling, and measures it (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and a link to the audio. Its sound is also analyzed and rendered as one evidence sheet, as a source's window is below, on the sound's own seconds from the start of the range; the measurement stays the loudness to deliver by. video watches a range play with its sound. To see and hear a source rather than your edit, name a clip of the user's with assetId (the id get_project reports in a clip's source) or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it, and window it with fromSec and toSec in its own seconds. A post's image slide, named with contentId and slide, comes back as its image at width, with nothing to download first. A source's frames follow the same rules as your edit's, labeled with their seconds. A source read carries the source alone, and only the parts asked for. sound measures the window as it is, beside any frames; with video you watch it play. With sound, a stored source's window also carries its sound analysis for that window: speech, sound candidates with their measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, and each stem's level; made once per file, and made the first time its sound is read. The window also comes as one evidence sheet: its frames, the spoken words and a spectrogram strip per stem on one time axis, each sound candidate marked by its number. A candidate is measured, never named: judge what it is from its strip and its descriptors. find, where and picture ask a source, or a project's window over fromFrame and toFrame, of its picture analysis and answer in numbers rather than images, so a view with only them returns no frames. A file's picture analysis is made once and shared: a coarse one, one picture per shot, exists from upload, and the full one is made the first time the file is studied; until the full one is ready, the answer says it is coarse and how the full one stands. Every list in their answer comes a page at a time: limit sets how many of each list a page holds, and passing the answer's nextCursor back as cursor reads the next page of all of them. Anything not ready yet (a render's page, a sound analysis, an evidence sheet, a where) says when it started, when it is expected, the exact inputs that read it again (readWith, or the same inputs again when it names none), and why it has not ended when it is blocked or late. Read it again with exactly those inputs. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. When the user is charged credits for what a view made, the answer says how many. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. A video is watched whole, so the longest you can watch is the most video your context holds at once; watch a longer stretch in parts. commentId shows a comment thread from list_comments: its messages with their authors, and the frames its anchor points at with the commented spot drawn on them: a pin for a point, an outline with the pin at its corner for an area, the clips it names highlighted and numbered across a span of time. Name no frames with it; the anchor chooses them. It shows the project as saved now, so the spot may sit on content that has since moved; comment.anchor says what the thread was written against.",
+        "mcp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app: the active surface, the focused element, the playhead and the selection, from the most recently active session, with the live participants. capture adds a picture of the user's screen as shown now, including unsaved and transient state; it takes a moment and briefly interrupts the page. render shows your work as it will play, rendered from the saved project: one composed frame or slide, the one in focus unless frame, slideId or slideIndex names another; for a timeline, frames, a count over a range, or perSecond over a range name several. count spreads that many frames from the first frame of the window to its last; perSecond steps from the first; frames and atSec are exact. Several frames come back one by one when they fit one result and otherwise as contact sheets with each frame labeled under its tile, in pages; nothing caps how many. width is the width of each image returned, the crop's when a region is named; without width a region comes back at native pixels. Each image names the frames it shows, sampled says how many were rendered, and anything the server changed is listed in adjusted with why. A contact sheet is a lossy, downscaled copy of its frames: use it to look, never to measure or to test whether two renders differ, because compression and scaling alter pixels that did not change. A difference found between sheets is not evidence of a difference between frames. trackIds and clipIds render only those tracks and clips, picture and sound, on the timeline's own frame numbers, leaving the project untouched, so the person can keep editing while you review. sound renders a range of the mix as an export mixes it, before an export's delivery leveling, and measures it (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and a link to the audio. Its sound is also analyzed and rendered as one evidence sheet, as a source's window is below, on the sound's own seconds from the start of the range; the measurement stays the loudness to deliver by. video watches a range play with its sound; where video cannot be received, as here, it returns frames across the range and the sound measured. To see and hear a source rather than your edit, name a clip of the user's with assetId (the id get_project reports in a clip's source) or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it, and window it with fromSec and toSec in its own seconds. A post's image slide, named with contentId and slide, comes back as its image at width, with nothing to download first. A source's frames follow the same rules as your edit's, labeled with their seconds. A source read carries the source alone, and only the parts asked for. sound measures the window as it is, beside any frames; with video you watch it play. With sound, a stored source's window also carries its sound analysis for that window: speech, sound candidates with their measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, and each stem's level; made once per file, and made the first time its sound is read. The window also comes as one evidence sheet: its frames, the spoken words and a spectrogram strip per stem on one time axis, each sound candidate marked by its number. A candidate is measured, never named: judge what it is from its strip and its descriptors. find, where and picture ask a source, or a project's window over fromFrame and toFrame, of its picture analysis and answer in numbers rather than images, so a view with only them returns no frames. A file's picture analysis is made once and shared: a coarse one, one picture per shot, exists from upload, and the full one is made the first time the file is studied; until the full one is ready, the answer says it is coarse and how the full one stands. Every list in their answer comes a page at a time: limit sets how many of each list a page holds, and passing the answer's nextCursor back as cursor reads the next page of all of them. Anything not ready yet (a render's page, a sound analysis, an evidence sheet, a where) says when it started, when it is expected, the exact inputs that read it again (readWith, or the same inputs again when it names none), and why it has not ended when it is blocked or late. Read it again with exactly those inputs. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. When the user is charged credits for what a view made, the answer says how many. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. Requires the context:read scope. commentId shows a comment thread from list_comments: its messages with their authors, and the frames its anchor points at with the commented spot drawn on them: a pin for a point, an outline with the pin at its corner for an area, the clips it names highlighted and numbered across a span of time. Name no frames with it; the anchor chooses them. It shows the project as saved now, so the spot may sit on content that has since moved; comment.anchor says what the thread was written against."
       },
       "effect": "read",
       "group": "account",
@@ -9087,6 +10444,10 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "commentId": {
+            "description": "See a comment thread, by the id list_comments reports: its text beside the frames it points at, with the commented spot drawn on them (a pin for a point, an outline for an area, the clips it names highlighted). The anchor chooses the frames, so name none. Takes projectId, width and live; renderId, page and wait read frames still rendering. A thread on a project someone else owns is read as text only.",
+            "type": "string"
           },
           "contentId": {
             "description": "A tracked post's video to see and hear, by its id or short id, its link, or the platform's own id for it, once analyze_content kind video has downloaded it. Or pass assetId or mediaUrl.",
@@ -9427,7 +10788,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "992655cf591f344ebc8646ac03d55e7bd8503d28acc697264fcd061f34735a10",
+  "version": "52ee2fd7fb5172a39eebd812f20b6df38dc1b91e4823e4483275c3b9836b673d",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",
@@ -9474,6 +10835,30 @@
       "scheduledAt",
       "title",
       "position"
+    ],
+    "COMMENT_ACTIONS": [
+      "create",
+      "reply",
+      "resolve",
+      "reopen"
+    ],
+    "COMMENT_ANCHOR_TARGETS": [
+      "picture",
+      "clips",
+      "range"
+    ],
+    "COMMENT_ASSET_TYPES": [
+      "project",
+      "card"
+    ],
+    "COMMENT_SORTS": [
+      "startSec",
+      "createdAt"
+    ],
+    "COMMENT_STATUSES": [
+      "open",
+      "resolved",
+      "all"
     ],
     "CONTENT_PLATFORMS": [
       "youtube",
@@ -9685,6 +11070,10 @@
       "portrait",
       "square"
     ],
+    "STYLE_LIBRARY_SCOPES": [
+      "account",
+      "system"
+    ],
     "STYLE_LIBRARY_SORTS": [
       "updatedAt",
       "name"
@@ -9700,6 +11089,7 @@
     "TEMPLATE_SCOPE_FILTERS": [
       "system",
       "user",
+      "style",
       "all"
     ],
     "TIER_LIST_SORTS": [

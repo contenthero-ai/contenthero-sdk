@@ -142,6 +142,8 @@ import {
   klingElementListResult,
   templateListResult,
   styleLibraryListResult,
+  commentListResult,
+  commentWrittenResult,
   tierListListResult,
   tierListResult,
   styleLibraryResult,
@@ -180,6 +182,7 @@ import {
   projectListResult,
   projectCreatedResult,
   projectDeletedResult,
+  exportDeletedResult,
   projectSummaryResult,
   projectVersionListResult,
   projectVersionSavedResult,
@@ -1033,7 +1036,7 @@ export interface JobWait {
 
 export interface BuildServerOptions {
   /** Override the SDK client (for tests). Defaults to the env-configured client. */
-  getClient?: () => ContentHero
+  getClient?: (reportedName?: string) => ContentHero
   /** Override the job-starting tools' wait (for tests). */
   jobWait?: JobWait
 }
@@ -2368,6 +2371,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           await client.createSpace({
             name: args.name,
             coverUrl: args.coverUrl,
+            coverCrop: args.coverCrop,
             duplicateFrom: args.duplicateFrom,
           }),
         )
@@ -2386,7 +2390,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         // An empty string is how a tool caller says "remove it": JSON Schema has no way to
         // distinguish an omitted string from an explicit null in a plain string field.
         const coverUrl = args.coverUrl === undefined ? undefined : args.coverUrl === '' ? null : args.coverUrl
-        return spaceResult(await client.updateSpace(args.spaceId, { name: args.name, coverUrl }))
+        return spaceResult(await client.updateSpace(args.spaceId, { name: args.name, coverUrl, coverCrop: args.coverCrop }))
       } catch (err) {
         return errorResult(err)
       }
@@ -2496,6 +2500,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
             stage: args.stage,
             coverUrl: args.coverUrl,
             coverOutputId: args.coverOutputId,
+            coverCrop: args.coverCrop,
             tags: args.tags,
             afterId: args.afterId,
             beforeId: args.beforeId,
@@ -2924,10 +2929,11 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           layout: args.layout,
           sound: args.sound,
           video: args.video,
+          commentId: args.commentId,
           renderId: args.renderId,
           page: args.page,
           // A render is a job: the server answers with what finished inside this wait, and the rest is read by its id.
-          ...(args.render || args.sound || args.video || args.renderId ? { wait: RENDER_WAIT_SECONDS } : {}),
+          ...(args.render || args.sound || args.video || args.renderId || args.commentId ? { wait: RENDER_WAIT_SECONDS } : {}),
           width: args.width,
           region: args.region,
           assetId: args.assetId,
@@ -3043,6 +3049,19 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         const client = await getClient(extra)
         await client.deleteProject(args.projectId)
         return projectDeletedResult(args.projectId)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  tool(
+    'delete_export',
+    async (args, extra) => {
+      try {
+        const client = await getClient(extra)
+        await client.deleteExport(args.exportId)
+        return exportDeletedResult(args.exportId)
       } catch (err) {
         return errorResult(err)
       }
@@ -3179,6 +3198,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
             ops: args.ops as EditorOp[],
             userIntent: args.userIntent,
             expectedRevision: args.expectedRevision,
+            ...(args.dryRun ? { dryRun: true } : {}),
           }),
         )
       } catch (err) {
@@ -3239,7 +3259,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        return templateResult(await client.getTemplate(args.templateId))
+        return templateResult(await client.getTemplate(args.templateId, { projectId: args.projectId }))
       } catch (err) {
         return errorResult(err)
       }
@@ -3292,6 +3312,53 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
   )
 
   // ===========================================================================
+  // Comments (threads on a project or a card): one read tool and one write tool, as favorite and archive are universal
+  // ===========================================================================
+
+  // -- list_comments ----------------------------------------------------------
+  tool(
+    'list_comments',
+    async (args, extra) => {
+      try {
+        const client = await getClient(extra)
+        return commentListResult(await client.listComments(args))
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  // -- comment ----------------------------------------------------------------
+  tool(
+    'comment',
+    async (args, extra) => {
+      try {
+        const client = await getClient(extra)
+        const missing = (what: string) => new Error(`${args.action} needs ${what}.`)
+        switch (args.action) {
+          case 'create': {
+            if (!args.assetType || !args.id || !args.body) throw missing('assetType, id and body')
+            const { action: _action, commentId: _commentId, note: _note, ...request } = args
+            return commentWrittenResult('Started', await client.createComment({ ...request, assetType: args.assetType, id: args.id, body: args.body }))
+          }
+          case 'reply': {
+            if (!args.commentId || !args.body) throw missing('commentId and body')
+            return commentWrittenResult('Replied to', await client.replyToComment(args.commentId, { body: args.body, mentions: args.mentions }))
+          }
+          case 'resolve':
+          case 'reopen': {
+            if (!args.commentId) throw missing('commentId')
+            const resolved = args.action === 'resolve'
+            return commentWrittenResult(resolved ? 'Resolved' : 'Reopened', await client.resolveComment(args.commentId, { resolved, note: args.note }))
+          }
+        }
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  // ===========================================================================
   // Style libraries (shared code that projects pin and import)
   // ===========================================================================
 
@@ -3314,8 +3381,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        const { name, version, ...page } = args
-        return styleLibraryResult(version === undefined ? await client.getStyleLibrary(name, page) : await client.getStyleLibrary(name, { version }))
+        const { styleLibraryId, ...options } = args
+        return styleLibraryResult(await client.getStyleLibrary(styleLibraryId, options))
       } catch (err) {
         return errorResult(err)
       }
@@ -3341,8 +3408,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        const { name, ...changes } = args
-        return styleLibraryWrittenResult('Updated', await client.updateStyleLibrary(name, changes))
+        const { styleLibraryId, ...changes } = args
+        return styleLibraryWrittenResult('Updated', await client.updateStyleLibrary(styleLibraryId, changes))
       } catch (err) {
         return errorResult(err)
       }
@@ -3510,6 +3577,6 @@ export const SERVER_INSTRUCTIONS =
 export async function buildServer(options: BuildServerOptions = {}): Promise<McpServer> {
   const getClient = options.getClient ?? defaultGetClient
   const server = new McpServer({ ...SERVER_INFO }, { instructions: SERVER_INSTRUCTIONS })
-  registerTools(server, { getClient: () => getClient(), jobWait: options.jobWait })
+  registerTools(server, { getClient: () => getClient(server.server.getClientVersion()?.name), jobWait: options.jobWait })
   return server
 }

@@ -1,3 +1,4 @@
+import { cleanCommentClientName } from './comment-author.js'
 /**
  * The ContentHero client: a thin, typed wrapper over the /api/v1 surface.
  *
@@ -18,6 +19,7 @@ import {
 import type { DETAIL_LEVELS, MEDIA_KINDS } from './contract.generated.js'
 import { readCreateUpload, runUpload } from './upload.js'
 import type {
+  CropValue,
   Folder,
   FolderContents,
   GetFolderOptions,
@@ -180,8 +182,13 @@ import type {
   SpaceListResult,
   StyleLibrary,
   StyleLibraryDetail,
-  StyleLibraryWithVersion,
   StyleLibraryListResult,
+  CommentListResult,
+  CommentThread,
+  ListCommentsOptions,
+  CreateCommentRequest,
+  ReplyToCommentRequest,
+  ResolveCommentRequest,
   TierListDetail,
   TierListListResult,
   ListTierListsOptions,
@@ -248,6 +255,7 @@ export interface ContentHeroOptions {
 export interface ClientIdentity {
   channel: 'mcp' | 'cli'
   version: string
+  reportedName?: string
 }
 
 /**
@@ -326,6 +334,15 @@ export class ContentHero {
     this.identityHeaders = options.client
       ? { 'X-ContentHero-Channel': options.client.channel, 'X-ContentHero-Client': `${options.client.channel}/${options.client.version}` }
       : {}
+    this.setReportedClientName(options.client?.reportedName)
+  }
+
+  /** MCP initialize client name. Display attribution only; never a credential. */
+  setReportedClientName(name: string | null | undefined): this {
+    const clean = cleanCommentClientName(name)
+    if (clean) this.identityHeaders['X-ContentHero-Agent'] = encodeURIComponent(clean)
+    else delete this.identityHeaders['X-ContentHero-Agent']
+    return this
   }
 
   /**
@@ -1368,6 +1385,7 @@ export class ContentHero {
   async listTemplates(options: ListTemplatesOptions = {}): Promise<TemplateListResult> {
     const q = new URLSearchParams()
     if (options.scope) q.set('scope', options.scope)
+    if (options.projectId) q.set('projectId', options.projectId)
     if (options.kind) q.set('kind', options.kind)
     for (const category of ([] as string[]).concat(options.category ?? [])) q.append('category', category)
     if (options.search) q.set('search', options.search)
@@ -1385,9 +1403,15 @@ export class ContentHero {
     return this.request<TemplateCategoryListResult>('GET', `/api/v1/templates/categories${queryOf(q)}`)
   }
 
-  /** One template, with its code. Someone else's is not found, the same as a missing one. */
-  async getTemplate(id: string): Promise<Template> {
-    const data = await this.request<{ template: Template }>('GET', `/api/v1/templates/${encodeURIComponent(id)}`)
+  /**
+   * One template, with its code. Someone else's is not found, the same as a missing one. A style element's id reads
+   * from the version `projectId` pins, else from the library's newest.
+   */
+  async getTemplate(id: string, options: { projectId?: string } = {}): Promise<Template> {
+    const q = new URLSearchParams()
+    if (options.projectId) q.set('projectId', options.projectId)
+    const qs = q.toString()
+    const data = await this.request<{ template: Template }>('GET', `/api/v1/templates/${encodeURIComponent(id)}${qs ? `?${qs}` : ''}`)
     return data.template
   }
 
@@ -1628,13 +1652,13 @@ export class ContentHero {
   async createSpace(input: {
     name: string
     coverUrl?: string | null
-    coverPosition?: { x: number; y: number } | null
+    coverCrop?: CropValue | null
     duplicateFrom?: string
   }): Promise<Space> {
     const data = await this.request<{ space: Space }>('POST', '/api/v1/spaces', {
       name: input.name,
       coverUrl: input.coverUrl,
-      coverPosition: input.coverPosition,
+      coverCrop: input.coverCrop,
       duplicateFrom: input.duplicateFrom,
     })
     return data.space
@@ -1652,13 +1676,13 @@ export class ContentHero {
     input: {
       name?: string
       coverUrl?: string | null
-      coverPosition?: { x: number; y: number } | null
+      coverCrop?: CropValue | null
     },
   ): Promise<Space> {
     const body: Record<string, unknown> = {}
     if (input.name !== undefined) body.name = input.name
     if (input.coverUrl !== undefined) body.coverUrl = input.coverUrl
-    if (input.coverPosition !== undefined) body.coverPosition = input.coverPosition
+    if (input.coverCrop !== undefined) body.coverCrop = input.coverCrop
 
     const data = await this.request<{ space: Space }>(
       'PATCH',
@@ -1693,29 +1717,30 @@ export class ContentHero {
     const q = new URLSearchParams()
     if (options.archived) q.set('archived', 'true')
     if (options.search) q.set('search', options.search)
+    if (options.scope) q.set('scope', options.scope)
     setSort(q, options)
     setPage(q, options)
     return this.request<StyleLibraryListResult>('GET', `/api/v1/style-libraries${queryOf(q)}`)
   }
 
   /**
-   * One style library by name or id: its description and its versions, newest first, a page at a time (`limit`,
-   * `cursor`), with the projects that pin it. With `version`, that version's modules with their code instead.
+   * One style library by id, short id or name: its description, its versions (newest first, a page at a time, by
+   * `limit` and `cursor`), the projects that pin it, and one version (the newest, or `version`) as a manifest with
+   * each module's exports. Code comes back only for the module `module` names.
    */
-  async getStyleLibrary(name: string, options?: GetStyleLibraryOptions & { version?: undefined }): Promise<StyleLibraryDetail>
-  async getStyleLibrary(name: string, options: GetStyleLibraryOptions & { version: number }): Promise<StyleLibraryWithVersion>
-  async getStyleLibrary(name: string, options: GetStyleLibraryOptions = {}): Promise<StyleLibraryDetail | StyleLibraryWithVersion> {
+  async getStyleLibrary(styleLibraryId: string, options: GetStyleLibraryOptions = {}): Promise<StyleLibraryDetail> {
     const q = new URLSearchParams()
     if (options.version !== undefined) q.set('version', String(options.version))
-    else setPage(q, options)
-    const data = await this.request<{ styleLibrary: StyleLibraryDetail | StyleLibraryWithVersion }>(
+    if (options.module) q.set('module', options.module)
+    setPage(q, options)
+    const data = await this.request<{ styleLibrary: StyleLibraryDetail }>(
       'GET',
-      `/api/v1/style-libraries/${encodeURIComponent(name)}${queryOf(q)}`,
+      `/api/v1/style-libraries/${encodeURIComponent(styleLibraryId)}${queryOf(q)}`,
     )
     return data.styleLibrary
   }
 
-  /** Create a style library. With `modules` or `fromProject` it also publishes version 1. The name is fixed once created. */
+  /** Create a style library. With `modules`, `fromProject` or `elements` it also publishes version 1. The name is fixed once created. */
   async createStyleLibrary(request: CreateStyleLibraryRequest): Promise<StyleLibrary> {
     const data = await this.request<{ styleLibrary: StyleLibrary }>('POST', '/api/v1/style-libraries', request)
     return data.styleLibrary
@@ -1725,13 +1750,60 @@ export class ContentHero {
    * Edit a style library's description, publish its next version, or both: a PATCH, where a field left out is left
    * alone. A publish builds on `baseVersion`; the server refuses (409) one built on a version that is no longer the newest.
    */
-  async updateStyleLibrary(name: string, request: UpdateStyleLibraryRequest): Promise<StyleLibrary> {
+  async updateStyleLibrary(styleLibraryId: string, request: UpdateStyleLibraryRequest): Promise<StyleLibrary> {
     const data = await this.request<{ styleLibrary: StyleLibrary }>(
       'PATCH',
-      `/api/v1/style-libraries/${encodeURIComponent(name)}`,
+      `/api/v1/style-libraries/${encodeURIComponent(styleLibraryId)}`,
       request,
     )
     return data.styleLibrary
+  }
+
+  // -------------------------------------------------------------------------
+  // Comments (threads on a project or a card). A thread is named by the id of its first message. There is no delete:
+  // a comment is someone's feedback, and resolving a thread is how work on it is marked done.
+  // -------------------------------------------------------------------------
+
+  /**
+   * The comment threads on one project or card, a page at a time. Open threads by default. A project reads in timeline
+   * order and a card newest first, unless `sort` and `order` say otherwise. Reading a project's threads requires the
+   * `editor:read` scope; a card's needs none.
+   */
+  async listComments(options: ListCommentsOptions): Promise<CommentListResult> {
+    const q = new URLSearchParams({ assetType: options.assetType, id: options.id })
+    if (options.status) q.set('status', options.status)
+    if (options.needsReply !== undefined) q.set('needsReply', String(options.needsReply))
+    if (options.mentionsMe !== undefined) q.set('mentionsMe', String(options.mentionsMe))
+    if (options.fromSec !== undefined) q.set('fromSec', String(options.fromSec))
+    if (options.toSec !== undefined) q.set('toSec', String(options.toSec))
+    if (options.slideId) q.set('slideId', options.slideId)
+    setSort(q, options)
+    setPage(q, options)
+    return this.request<CommentListResult>('GET', `/api/v1/comments${queryOf(q)}`)
+  }
+
+  /** One thread by the id of its first message: every message, its anchor, and the clips the anchor covered then and covers now. */
+  async getComment(commentId: string): Promise<CommentThread> {
+    const data = await this.request<{ thread: CommentThread }>('GET', `/api/v1/comments/${encodeURIComponent(commentId)}`)
+    return data.thread
+  }
+
+  /** Start a thread on a project or a card. A project's thread carries an anchor. Requires the `comments:write` scope. */
+  async createComment(request: CreateCommentRequest): Promise<CommentThread> {
+    const data = await this.request<{ thread: CommentThread }>('POST', '/api/v1/comments', request)
+    return data.thread
+  }
+
+  /** Reply to a thread, by the id of its first message. Requires the `comments:write` scope. */
+  async replyToComment(commentId: string, request: ReplyToCommentRequest): Promise<CommentThread> {
+    const data = await this.request<{ thread: CommentThread }>('POST', `/api/v1/comments/${encodeURIComponent(commentId)}/replies`, request)
+    return data.thread
+  }
+
+  /** Resolve a thread (`resolved: true`) or reopen it (`false`), with an optional closing note written as a reply. Requires the `comments:write` scope. */
+  async resolveComment(commentId: string, request: ResolveCommentRequest): Promise<CommentThread> {
+    const data = await this.request<{ thread: CommentThread }>('PATCH', `/api/v1/comments/${encodeURIComponent(commentId)}`, request)
+    return data.thread
   }
 
   // -------------------------------------------------------------------------
@@ -2158,6 +2230,8 @@ export class ContentHero {
       const read = pendingReadOf(answer[pending]) as { renderId: string; page?: number }
       await sleep(Math.min(VIEW_CONTINUE_PAUSE_MS, left), undefined)
       const continued = await this.#viewOnce({
+        // A comment's frames are drawn on again as they arrive: the read-back names the thread it belongs to.
+        ...(input.commentId ? { commentId: input.commentId } : {}),
         renderId: read.renderId,
         ...(read.page !== undefined ? { page: read.page } : {}),
         wait: Math.max(0, Math.floor((deadline - Date.now()) / 1000)),
@@ -2185,6 +2259,7 @@ export class ContentHero {
     if (input.layout) params.set('layout', input.layout)
     if (input.sound) params.set('sound', 'true')
     if (input.video) params.set('video', 'true')
+    if (input.commentId) params.set('commentId', input.commentId)
     if (input.renderId) params.set('renderId', input.renderId)
     if (typeof input.page === 'number') params.set('page', String(input.page))
     if (typeof input.wait === 'number') params.set('wait', String(input.wait))
@@ -2405,6 +2480,15 @@ export class ContentHero {
    */
   async getExport(exportId: string, init: { signal?: AbortSignal } = {}): Promise<ExportJob> {
     return this.request<ExportJob>('GET', `/api/v1/exports/${encodeURIComponent(exportId)}`, undefined, init)
+  }
+
+  /**
+   * PERMANENTLY delete one export: its file is removed and its share page stops working. Irreversible; the project is
+   * unchanged. One still running is refused, so wait for it with `getStatus` (kind `'export'`) first. The
+   * `?confirm=true` opt-in is sent for you. Requires the `editor:write` scope.
+   */
+  async deleteExport(exportId: string): Promise<void> {
+    await this.request<{ success: boolean }>('DELETE', `/api/v1/exports/${encodeURIComponent(exportId)}?confirm=true`)
   }
 
   /**
@@ -2860,7 +2944,8 @@ export function importedMediaFrom(gen: Generation, shortId: string | null): Impo
     outputId: gen.outputId,
     url: gen.outputs[0]?.url ?? '',
     appUrl: gen.appUrl,
-    shortId,
+    // The finished import names its item: the file it brought in, whose id is its own, not the import's handle.
+    shortId: gen.shortId ?? shortId,
     alreadyExisted: false,
     contentType: gen.contentType,
     // A page address spends: what its download moved is charged when it lands. A file address carries no charge.
