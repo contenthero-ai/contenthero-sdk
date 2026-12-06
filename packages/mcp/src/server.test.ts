@@ -3299,6 +3299,7 @@ test('every declared field on update_brand_kit actually reaches the client', asy
     brandAccounts: ['https://youtube.com/@a'], inspirationAccounts: ['https://youtube.com/@b'],
     brandColors: [{ hex: '#1A2B3C', role: 'primary' }], typography: { titleFont: 'Manrope' },
     afterId: 'bk2', beforeId: 'bk3', position: 'top',
+    resolveSuggestions: [{ id: 's1', action: 'approve' }],
   }
   let captured
   const mcp = await connect(
@@ -5133,7 +5134,7 @@ test("get_schema kind 'link' prints the grammar, the origin and each noun with i
         nouns: [
           { noun: 'card', resource: 'cards', id: 'the short id or the UUID', opens: 'the card open on its planner board', tabs: ['details', 'inspiration'] },
           { noun: 'planner', resource: 'spaces', id: 'the short id or the UUID', opens: 'the board', params: { sort: { means: 'sorts the board', values: ['title', 'created_at'] }, tags: { means: 'filters', value: 'tag ids, comma-separated' } } },
-          { noun: 'brand', resource: 'brand-kits', id: 'the short id or the UUID', opens: 'the brand kit', tabs: ['overview', 'social'], tabItems: { social: { id: 'a view', values: ['brand', 'inspiration'] } } },
+          { noun: 'brand', resource: 'brand-kits', id: 'the short id or the UUID', opens: 'the brand kit', tabs: ['overview', 'sources'], tabItems: { sources: { id: 'a view', values: ['brand', 'inspiration'] } } },
         ],
         sections: [{ section: 'studio', opens: 'the Studio', tabs: ['gallery', 'creations'], defaultTab: null }],
       }),
@@ -5144,7 +5145,7 @@ test("get_schema kind 'link' prints the grammar, the origin and each noun with i
   const body = res.content[0].text
   assert.match(body, /origin: https:\/\/app\.contenthero\.ai/)
   assert.match(body, /- \/card\/\{id\}: the card open on its planner board\. \{id\}: the short id or the UUID; tabs: details\|inspiration/)
-  assert.match(body, /items: social\/\{item\} = brand\|inspiration/)
+  assert.match(body, /items: sources\/\{item\} = brand\|inspiration/)
   assert.match(body, /params: \?sort=title\|created_at \(sorts the board\), \?tags=\{tag ids, comma-separated\} \(filters\)/)
   assert.match(body, /- \/studio: the Studio; tabs: gallery\|creations \(bare path shows the last-used tab, so spell the tab\)/)
 })
@@ -6813,4 +6814,18 @@ test('MCP forwards initialize clientInfo.name through the SDK on tool requests',
     await mcp.callTool({ name: 'get_account', arguments: {} })
     assert.equal(reported, 'codex-mcp-client')
   } finally { await mcp.close(); await server.close() }
+})
+
+test('update_brand_kit forwards approvals, edits and rejections from the canonical schema', async () => {
+  let captured
+  const mcp = await connect(fakeClient({ updateBrandKit: async (id, input) => {
+    captured = { id, input }
+    return { id, name: 'Kit', sections: [], brandAccounts: [], inspirationAccounts: [], suggestions: [] }
+  } }))
+  const resolveSuggestions = [{ id: 's1', action: 'approve' }, { id: 's2', action: 'approve', value: '' }, { id: 's3', action: 'reject' }]
+  const response = await mcp.callTool({ name: 'update_brand_kit', arguments: { brandKitId: 'kit', resolveSuggestions } })
+  assert.ok(!response.isError)
+  assert.deepEqual(captured, { id: 'kit', input: { resolveSuggestions } })
+  const invalid = await mcp.callTool({ name: 'update_brand_kit', arguments: { brandKitId: 'kit', resolveSuggestions: [{ id: 's1', action: 'edit' }] } })
+  assert.ok(invalid.isError)
 })

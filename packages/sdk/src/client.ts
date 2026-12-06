@@ -903,8 +903,8 @@ export class ContentHero {
   }
 
   /**
-   * Re-run an existing kit's import: visuals from its first website, and the analysis of every website and its own
-   * accounts, which writes only into sections still empty. Returns at once; poll `extractionStatus` and
+   * Refresh every website and own readable account. Empty fields fill, differing filled fields become suggestions,
+   * and logos append. A run already active returns 409. Returns at once; poll `extractionStatus` and
    * `analysisStatus`. Needs a website or an own YouTube or Instagram account, and the `brand:write` scope.
    */
   async extractBrandKit(brandKitId: string): Promise<BrandImportOutcome> {

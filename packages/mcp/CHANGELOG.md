@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.4.62
+
+- `get_brand_kit` returns open `suggestions`; `update_brand_kit` takes `resolveSuggestions` to approve or reject them. `extract: true` refreshes every source and suggests changes to filled fields.
 - `delete_export` permanently deletes one export and its file (`confirm: true` required; one still running is refused). `copy_project_modules` and `create_template` (from an item) take a short project id.
 - Framing is a crop: `create_card`, `update_card`, `create_space` and `update_space` take `coverCrop` (was `coverPosition`), and `update_avatar` takes `imageCrop`. `null` centers the picture.
 

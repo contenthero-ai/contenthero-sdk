@@ -58,3 +58,27 @@ test('the rest of the kit is unchanged, logos included', () => {
 test('68 inspiration accounts cost a few KB, not tens', () => {
   assert.ok(printed().length < 15_000, `printed ${printed().length} chars`)
 })
+
+test('full, summary and filtered reads show open proposals including when no section matches', async () => {
+  const { brandKitSummaryResult, brandKitSectionsResult } = await import('./format.js')
+  const suggestions = [{ id: 's1', target: 'colors' as const, sectionId: null, proposed: [{ hex: '#ffffff' }], current: [], createdAt: 't' }]
+  const results = [
+    brandKitResult({ ...kit, suggestions }),
+    brandKitSummaryResult({ id: 'kit', name: 'Kit', sections: [], suggestions }),
+    brandKitSectionsResult({ id: 'kit', name: 'Kit', sections: [], suggestions }),
+  ]
+  for (const result of results) {
+    assert.match((result.content[0] as { text: string }).text, /s1/)
+    assert.match((result.content[0] as { text: string }).text, /#ffffff/)
+  }
+})
+
+test('suggestion conflicts preserve current state for the model and structured callers', async () => {
+  const { ConflictError } = await import('@contenthero/sdk')
+  const { errorResult } = await import('./format.js')
+  const conflict = { id: 's1', status: 'stale', current: 'Concurrent body', currentVersion: 3 }
+  const result = errorResult(new ConflictError('Suggestion changed', { code: 'brand_kit_suggestion_conflict', conflict }))
+  assert.equal(result.isError, true)
+  assert.match((result.content[0] as { text: string }).text, /Concurrent body/)
+  assert.deepEqual(result.structuredContent, { error: 'Suggestion changed', code: 'brand_kit_suggestion_conflict', conflict })
+})

@@ -148,6 +148,10 @@ function identityInput(opts: Record<string, unknown>): UpdateBrandKitInput {
 }
 
 /** One section as Markdown under a one-line header, and its history when read with it. */
+export function suggestionsHuman(suggestions: BrandKit['suggestions']): string {
+  return suggestions?.length ? `Open suggestions:\n${JSON.stringify(suggestions, null, 2)}` : ''
+}
+
 function sectionsHuman(r: BrandKitSectionsRead): string {
   if (!r.sections.length) return `No sections in brand kit "${r.name}" match that filter.`
   return r.sections
@@ -244,13 +248,13 @@ export function registerBrandKit(program: Command): void {
           table(
             ['TAB', 'SECTION', 'KEY', 'ROLE', 'VERSION', 'CHARS', 'COVERS'],
             k.sections.map((s) => [s.tab, s.sectionName, s.key, s.role ?? '', s.version, s.charCount || '', s.outline.join(' / ')]),
-          ),
+          ) + (suggestionsHuman(k.suggestions) ? `\n${suggestionsHuman(k.suggestions)}` : ''),
         )
         return
       }
       if (filtered) {
         const read = await client.getBrandKit(id, { ...filter, history: opts.history ? true : undefined })
-        emit(read, ctx, sectionsHuman)
+        emit(read, ctx, (r: BrandKitSectionsRead) => [sectionsHuman(r), suggestionsHuman(r.suggestions)].filter(Boolean).join('\n\n'))
         return
       }
       const kit = await client.getBrandKit(id)
@@ -262,6 +266,7 @@ export function registerBrandKit(program: Command): void {
           ['Brand accounts', k.brandAccounts.length],
           ['Inspiration accounts', k.inspirationAccounts.length],
           ['Knowledge items', k.knowledge.length],
+          ...(k.suggestions?.length ? [['Open suggestions', JSON.stringify(k.suggestions)] as [string, string]] : []),
           ...(k.accountsLinkReport?.kept.length
             ? [['Accounts kept as they were', `${k.accountsLinkReport.kept.length} (already tracked as the other kind)`] as [string, string]]
             : []),
@@ -318,7 +323,7 @@ export function registerBrandKit(program: Command): void {
 
   brandKit
     .command('extract')
-    .description("Re-run a kit's import from its websites and own accounts (returns immediately)")
+    .description("Refresh sources: empty fields fill, differences become suggestions, logos append; 409 while running")
     .argument('<id>', 'the brand kit id')
     .action(async (id: string, _opts, command: Command) => {
       const { client, ctx } = makeClient(command)
@@ -333,6 +338,7 @@ export function registerBrandKit(program: Command): void {
       .argument('<id>', 'the brand kit id')
       .option('--name <text>')
       .option('--website-url <url>', "one of the brand's websites. Repeatable; the first is the primary site. Replaces the list", collect)
+      .option('--resolve-suggestions <json>', 'ordered decisions as JSON: [{ id, action: approve|reject, value? }]; value edits an approval', toJson)
       .option('--default', 'make this the default brand kit, un-defaulting every other')
       .option(
         '--sections <json>',
@@ -347,6 +353,7 @@ export function registerBrandKit(program: Command): void {
         name: opts.name as string | undefined,
         websiteUrls: opts.websiteUrl as string[] | undefined,
         ...identityInput(opts),
+        resolveSuggestions: opts.resolveSuggestions as UpdateBrandKitInput['resolveSuggestions'],
         isDefault: opts.default ? true : undefined,
         sections: opts.sections as UpdateBrandKitInput['sections'],
         ...placementFrom(opts),

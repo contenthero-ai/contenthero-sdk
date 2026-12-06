@@ -2139,3 +2139,41 @@ test('reported client identity is sanitized and encoded without changing credent
   await client.getStatus('two')
   assert.equal(decodeURIComponent((calls[1]!.init!.headers as Record<string, string>)['X-ContentHero-Agent']!), 'AI 🤖')
 })
+
+test('brand kit suggestions survive every read mode and edited decisions reach PATCH', async () => {
+  const suggestions = [{ id: 's1', target: 'section', sectionId: 'section', proposed: 'New', current: 'Old', currentVersion: 2, createdAt: 't' }]
+  const { fetch, calls } = stubFetch([{ status: 200, body: { id: 'kit', name: 'Kit', sections: [], suggestions } }])
+  const client = new ContentHero({ apiKey: 'key', fetch })
+  assert.deepEqual((await client.getBrandKit('kit')).suggestions, suggestions)
+  assert.deepEqual((await client.getBrandKit('kit', { detail: 'summary' })).suggestions, suggestions)
+  assert.deepEqual((await client.getBrandKit('kit', { tabs: ['voice'] })).suggestions, suggestions)
+  const resolveSuggestions = [{ id: 's1', action: 'approve' as const, value: '' }, { id: 's2', action: 'reject' as const }]
+  await client.updateBrandKit('kit', { resolveSuggestions })
+  assert.deepEqual(JSON.parse(calls[3].init?.body as string), { resolveSuggestions })
+})
+
+test('suggestion resolution exposes the typed conflict without retrying PATCH', async () => {
+  const conflict = { id: 's1', status: 'stale', current: 'Concurrent body', currentVersion: 3 }
+  const { fetch, calls } = stubFetch([{ status: 409, body: { error: 'Suggestion changed', code: 'brand_kit_suggestion_conflict', conflict } }])
+  const client = new ContentHero({ apiKey: 'key', fetch })
+  await assert.rejects(client.updateBrandKit('kit', { resolveSuggestions: [{ id: 's1', action: 'approve' }] }), (error: unknown) => {
+    assert.ok(error instanceof ConflictError)
+    assert.equal(error.code, 'brand_kit_suggestion_conflict')
+    assert.deepEqual(error.conflict, conflict)
+    return true
+  })
+  assert.equal(calls.length, 1)
+})
+
+test('extractBrandKit refresh uses the existing extract route and preserves running conflicts', async () => {
+  const { fetch, calls } = stubFetch([
+    { status: 202, body: { import: { extract: { status: 'enqueued' }, synthesis: null } } },
+    { status: 409, body: { error: 'Already running' } },
+  ])
+  const client = new ContentHero({ apiKey: 'key', fetch })
+  assert.deepEqual(await client.extractBrandKit('kit'), { extract: { status: 'enqueued' }, synthesis: null })
+  assert.ok(calls[0].url.endsWith('/api/v1/brand-kits/kit/extract'))
+  assert.equal(calls[0].init?.method, 'POST')
+  await assert.rejects(client.extractBrandKit('kit'), ConflictError)
+  assert.equal(calls.length, 2)
+})

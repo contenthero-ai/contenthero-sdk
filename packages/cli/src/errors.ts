@@ -28,6 +28,7 @@ import {
   describeLimit,
   AnswerTally,
   ContentHeroError,
+  ConflictError,
   type ContentHero,
 } from '@contenthero/sdk'
 
@@ -89,11 +90,13 @@ export function exitCodeForError(err: unknown): number {
 /** A human-readable message for any thrown value. */
 export function messageForError(err: unknown): string {
   if (err instanceof LimitError) return describeLimit(err)
+  if (err instanceof ConflictError && err.conflict) return `${err.message}\n${JSON.stringify({ code: err.code, conflict: err.conflict })}`
   if (err instanceof Error) return err.message
   return String(err)
 }
 
 /** The fields a machine reads from an error in JSON output: a limit also names its code and ranked actions. */
 export function errorFieldsFor(err: unknown): Record<string, unknown> {
+  if (err instanceof ConflictError && err.conflict) return { code: err.code, conflict: err.conflict }
   return err instanceof LimitError ? { code: err.code, actions: err.actions } : {}
 }

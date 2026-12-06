@@ -145,7 +145,7 @@ import type {
   BrandImportOutcome,
   AudioMapAnswer,
   EvidenceSheet,} from '@contenthero/sdk'
-import { ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
+import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
 export function text(body: string, isError = false): CallToolResult {
   return { content: [{ type: 'text', text: body }], isError }
@@ -1211,10 +1211,10 @@ function importNote(started: BrandImportOutcome, kit: { id: string; shortId?: st
   }
   const state = (o: { status: string }) => (o.status === 'deduped' ? 'was ALREADY RUNNING' : 'STARTED')
   const parts: string[] = []
-  if (started.extract) parts.push(`Visual extraction (logos, colors, fonts) from the first website ${state(started.extract)}.`)
+  if (started.extract) parts.push(`Visual extraction (logos from every website, colors and fonts from the primary) ${state(started.extract)}.`)
   if (started.synthesis) {
     parts.push(
-      `The analysis that writes the empty sections ${state(started.synthesis)}; it waits for new accounts' posts and transcripts, so it can take several minutes.`,
+      `The analysis that fills empty sections and proposes changes to filled sections ${state(started.synthesis)}; it waits for new accounts' posts and transcripts, so it can take several minutes.`,
     )
   }
   parts.push(`Wait for it with ${statusCallFor([{ id: kit.id, shortId: kit.shortId, kind: 'brand_kit' }])}, which reports each step.`)
@@ -1234,6 +1234,7 @@ export function brandKitSummaryResult(kit: BrandKitSummaryRead): CallToolResult 
     )
     if (s.outline.length) lines.push(`  covers: ${s.outline.join(' / ')}`)
   }
+  if (kit.suggestions?.length) lines.push('', 'Open suggestions:', JSON.stringify(kit.suggestions, null, 2))
   return text(lines.join('\n'))
 }
 
@@ -1242,7 +1243,7 @@ export function brandKitSummaryResult(kit: BrandKitSummaryRead): CallToolResult 
  * history when asked. Text rather than JSON: a body is Markdown, and JSON would escape every line break in it.
  */
 export function brandKitSectionsResult(read: BrandKitSectionsRead): CallToolResult {
-  if (!read.sections.length) return text(`No sections in brand kit "${read.name}" match that filter.`)
+  if (!read.sections.length) return text(`No sections in brand kit "${read.name}" match that filter.\nOpen suggestions: ${JSON.stringify(read.suggestions ?? [])}`)
   const lines = [`${read.sections.length} section(s) from brand kit "${read.name}" (${idOf(read)}):`]
   for (const s of read.sections) {
     lines.push(
@@ -1255,6 +1256,7 @@ export function brandKitSectionsResult(read: BrandKitSectionsRead): CallToolResu
       lines.push('', `--- v${r.version}, ${r.bodySource}, ${r.createdAt} ---`, '', r.body || '(empty)')
     }
   }
+  if (read.suggestions?.length) lines.push('', 'Open suggestions:', JSON.stringify(read.suggestions, null, 2))
   return text(lines.join('\n'))
 }
 
@@ -3014,6 +3016,9 @@ export function errorResult(err: unknown): CallToolResult {
   if (err instanceof ServiceUnavailableError) {
     const wait = err.retryAfter != null ? ` Retry in ${err.retryAfter}s.` : ' Retry the same call in a few seconds.'
     return text(`${err.message}${wait}`, true)
+  }
+  if (err instanceof ConflictError && err.conflict) {
+    return { ...text(`${err.message}\n${JSON.stringify({ code: err.code, conflict: err.conflict })}`, true), structuredContent: { error: err.message, code: err.code, conflict: err.conflict } }
   }
   if (err instanceof ContentHeroError) return text(err.message, true)
   // Not the server's error, and the server did answer: this connector could not read that answer (a newer server's

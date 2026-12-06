@@ -6070,7 +6070,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Get one brand kit. A brand kit is a set of named sections, each one Markdown document, plus its visual identity. THREE WAYS TO READ, chosen by what you pass: (1) detail:'summary' lists every section with its key, role, version, length and outline (its own headings) but NO body, the cheap first read, so start there and decide what the task needs; (2) any of keys, roles or tabs returns just those sections with their bodies (the filters combine with AND), and history:true adds each one's earlier versions; (3) neither returns the whole kit: every section, visual identity (logos, colors, typography), linked brand and inspiration accounts, and a knowledge-base summary. A section's key is stable and is how you address it; its role says what a starter section means and is the same in every kit, whatever the user named it. Every section carries a version: pass it back as expectedVersion when you change it with update_brand_kit."
+        "mcp": "Get one brand kit. A brand kit is a set of named sections, each one Markdown document, plus its visual identity. THREE WAYS TO READ, chosen by what you pass: (1) detail:'summary' lists every section with its key, role, version, length and outline (its own headings) but NO body, the cheap first read, so start there and decide what the task needs; (2) any of keys, roles or tabs returns just those sections with their bodies (the filters combine with AND), and history:true adds each one's earlier versions; (3) neither returns the whole kit: every section, visual identity (logos, colors, typography), linked brand and inspiration accounts, and a knowledge-base summary. A section's key is stable and is how you address it; its role says what a starter section means and is the same in every kit, whatever the user named it. Every read includes open suggestions with id, target, sectionId, proposed, current, currentVersion and createdAt. Every section carries a version: pass it back as expectedVersion when you change it with update_brand_kit."
       },
       "effect": "read",
       "group": "brand",
@@ -6137,7 +6137,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Create a brand kit. THREE SOURCES, chosen by what you pass: (1) EMPTY, just a name, then fill it in with update_brand_kit; or FROM A SOCIAL PROFILE, pass its url in brandAccounts (your own) or inspirationAccounts (a creator you watch) with no name at all, and the kit is named after the handle and starts ingesting that account's posts if it is YouTube or Instagram; (2) IMPORTED, pass websiteUrls (primary first) and/or the brand's own YouTube or Instagram in brandAccounts, with extract:true, and ContentHero takes the colors, typography, logos and assets from the first website and analyzes every website and those accounts' posts to write the kit's empty sections, which is by far the fastest way to get a real kit; (3) A COPY, pass duplicateFrom with an existing kit id, which copies its sections and brand media (assets re-link rather than duplicate, so a copy costs no storage). Every new kit starts with its starter sections, empty. A brand with NO WEBSITE (so nothing to extract) is built by passing its content directly: sections, written by key into those starter sections, and logos, whose entries may name outputId to bring in a generation you just made rather than a url. With extract it RETURNS IMMEDIATELY, before the kit has any content: that empty kit is the handle, and the sections fill in over the next few minutes (longer while a newly linked account's posts arrive), so poll analysisStatus and extractionStatus with get_brand_kit rather than assuming it failed. name is OPTIONAL when websiteUrls or a social profile url is given: it defaults to the first site's hostname or the @handle, a placeholder extraction or you overwrite later. Brand kits are capped by plan, so this fails with a limit error near the cap, and a duplicate counts against it like any other kit. Requires the brand:write scope."
+        "mcp": "Create a brand kit. THREE SOURCES, chosen by what you pass: (1) EMPTY, just a name, then fill it in with update_brand_kit; or FROM A SOCIAL PROFILE, pass its url in brandAccounts (your own) or inspirationAccounts (a creator you watch) with no name at all, and the kit is named after the handle and starts ingesting that account's posts if it is YouTube or Instagram; (2) IMPORTED, pass websiteUrls (primary first) and/or the brand's own YouTube or Instagram in brandAccounts, with extract:true, and ContentHero takes colors and typography from the first website, appends logos and assets from every website, and analyzes every website and those accounts' posts to write the kit's empty sections, which is by far the fastest way to get a real kit; (3) A COPY, pass duplicateFrom with an existing kit id, which copies its sections and brand media (assets re-link rather than duplicate, so a copy costs no storage). Every new kit starts with its starter sections, empty. A brand with NO WEBSITE (so nothing to extract) is built by passing its content directly: sections, written by key into those starter sections, and logos, whose entries may name outputId to bring in a generation you just made rather than a url. With extract it RETURNS IMMEDIATELY, before the kit has any content: that empty kit is the handle, and the sections fill in over the next few minutes (longer while a newly linked account's posts arrive), so poll analysisStatus and extractionStatus with get_brand_kit rather than assuming it failed. name is OPTIONAL when websiteUrls or a social profile url is given: it defaults to the first site's hostname or the @handle, a placeholder extraction or you overwrite later. Brand kits are capped by plan, so this fails with a limit error near the cap, and a duplicate counts against it like any other kit. Requires the brand:write scope."
       },
       "effect": "create",
       "group": "brand",
@@ -6419,7 +6419,7 @@
             "type": "object"
           },
           "websiteUrls": {
-            "description": "The brand's websites, primary first. The first gives the logos, colors and fonts; every one feeds the analysis.",
+            "description": "The brand's websites, primary first. The first supplies colors and fonts; every website supplies logos, assets and analysis evidence.",
             "items": {
               "type": "string"
             },
@@ -6442,7 +6442,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Update a brand kit: its section content, colors and fonts, brand media, which kit is the DEFAULT, and which tracked accounts it is LINKED to. Only what you pass changes. Get the current kit first with get_brand_kit. SECTION CONTENT is written with sections, naming only the sections you change, all or nothing. An entry with a key edits that section: body (Markdown) replaces the whole section, revertTo restores an earlier version as a new one, sectionName renames it, width sets its card to full or half. An entry without a key adds a section of your own, with sectionName and tab. Pass each edited section's version as expectedVersion: if any of them changed since you read it, NOTHING is written and the error lists each stale section's current version and body, so re-read, reapply your change, and retry. To remove a section, archive it with archive (assetType brand_kit_section). A section entry's afterId, beforeId or position moves that section within its tab; its neighbors are section ids. Requires the brand:write scope. afterId, beforeId or position moves the kit itself among the caller's kits. extract:true RE-RUNS the import: the visuals from its first website and the analysis of its websites and own accounts, which writes only into sections still empty and returns immediately (poll analysisStatus and extractionStatus via get_brand_kit). logos/assets/brandAccounts/inspirationAccounts are DECLARATIVE: a patch REPLACES the whole list, so pass the full set and use [] to clear. THIS IS ALSO HOW YOU ADD NEW MEDIA TO A KIT: a logo or asset entry names either a url it already has, or outputId to bring in a generation that is not in the kit yet ('<id>', or '<id>-2' for variation 2 of a batch), whose bytes get COPIED into the kit so trashing that generation later cannot empty it. To add a logo, read the kit, append one entry, and send the whole list back; sending an outputId twice adds it twice. brandAccounts are the brand's own profiles (its performance), linked to the kit as its brand side, which never marks them as the user's own; inspirationAccounts are competitors and creators they watch; they are separate lists because they mean opposite things. AN ENTRY IS EITHER one of your tracked accounts, by its id or short id, its profile link, its handle, or the platform's own id for it, OR { platform?, handleOrUrl } to ADD a profile that is not tracked yet, which is what STARTS ingesting its posts (a full profile url carries its own platform, so platform is only needed for a bare handle). isDefault only accepts true (passing false would leave the account with no default at all, so to move the default, name the kit that should hold it)."
+        "mcp": "Update a brand kit: its section content, colors and fonts, brand media, which kit is the DEFAULT, and which tracked accounts it is LINKED to. Only what you pass changes. Get the current kit first with get_brand_kit. SECTION CONTENT is written with sections, naming only the sections you change, all or nothing. An entry with a key edits that section: body (Markdown) replaces the whole section, revertTo restores an earlier version as a new one, sectionName renames it, width sets its card to full or half. An entry without a key adds a section of your own, with sectionName and tab. Pass each edited section's version as expectedVersion: if any of them changed since you read it, NOTHING is written and the error lists each stale section's current version and body, so re-read, reapply your change, and retry. To remove a section, archive it with archive (assetType brand_kit_section). A section entry's afterId, beforeId or position moves that section within its tab; its neighbors are section ids. Requires the brand:write scope. afterId, beforeId or position moves the kit itself among the caller's kits. extract:true refreshes every website and own readable account: empty fields fill, differing filled fields become suggestions, and logos append. It returns immediately; 409 means a run is already active (poll analysisStatus and extractionStatus via get_brand_kit). resolveSuggestions approves or rejects open suggestions; an approval with value saves an edited replacement. Decisions compare against current values at request time; a concurrent change returns a typed conflict with the current value. Decisions run in order; earlier resolutions remain if a later decision fails. logos/assets/brandAccounts/inspirationAccounts are DECLARATIVE: a patch REPLACES the whole list, so pass the full set and use [] to clear. THIS IS ALSO HOW YOU ADD NEW MEDIA TO A KIT: a logo or asset entry names either a url it already has, or outputId to bring in a generation that is not in the kit yet ('<id>', or '<id>-2' for variation 2 of a batch), whose bytes get COPIED into the kit so trashing that generation later cannot empty it. To add a logo, read the kit, append one entry, and send the whole list back; sending an outputId twice adds it twice. brandAccounts are the brand's own profiles (its performance), linked to the kit as its brand side, which never marks them as the user's own; inspirationAccounts are competitors and creators they watch; they are separate lists because they mean opposite things. AN ENTRY IS EITHER one of your tracked accounts, by its id or short id, its profile link, its handle, or the platform's own id for it, OR { platform?, handleOrUrl } to ADD a profile that is not tracked yet, which is what STARTS ingesting its posts (a full profile url carries its own platform, so platform is only needed for a bare handle). isDefault only accepts true (passing false would leave the account with no default at all, so to move the default, name the kit that should hold it)."
       },
       "effect": "update",
       "group": "brand",
@@ -6551,7 +6551,7 @@
             "type": "string"
           },
           "extract": {
-            "description": "Re-run this kit's import from its websites and own accounts. Returns immediately; poll analysisStatus and extractionStatus.",
+            "description": "Refresh from every website and own readable account. Empty fields fill, differing filled fields become suggestions, and logos append. Returns immediately; 409 while running. Poll analysisStatus and extractionStatus.",
             "type": "boolean"
           },
           "inspirationAccounts": {
@@ -6655,6 +6655,73 @@
               "bottom"
             ],
             "type": "string"
+          },
+          "resolveSuggestions": {
+            "description": "Resolve suggestions in order. Each decision compares against the current value at request time; a concurrent change returns 409 with the current value. Earlier decisions remain resolved if a later one fails.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "description": "Approve the proposal or reject it.",
+                  "enum": [
+                    "approve",
+                    "reject"
+                  ],
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The open suggestion id returned by get_brand_kit.",
+                  "type": "string"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hex": {
+                            "description": "Six-digit hex, like #1A2B3C.",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "description": "At most one color holds each role. Omit for an extra color.",
+                            "enum": [
+                              "primary",
+                              "secondary",
+                              "tertiary",
+                              "accent"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "hex"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "An edited replacement for an approval, in the same shape as proposed. Omit to approve unchanged."
+                }
+              },
+              "required": [
+                "action",
+                "id"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
           },
           "sections": {
             "description": "Section writes: only the sections you change, all or nothing. { key, body, expectedVersion } edits one; { sectionName, tab, body? } adds one.",
@@ -7080,8 +7147,8 @@
         "readOnlyHint": true
       },
       "description": {
-        "inApp": "Read a project: its title, revision and settings (its canvas size, and for a video project its frame rate, delivery loudness, magnetic main track, linkage and the kinds of track linkage reaches), with a summary of its composition by default or the whole composition with detail 'full'. The summary is each track's id, name, type, whether it is the main track and whether it is muted or hidden, and each clip's id, type, place on the timeline, speed, whether it is disabled, its volume in dB when it is not the default (null when muted) and its fade-in and fade-out seconds when set, and source: a clip plays a file (its assetId, the same id view and get_media take, and the window of the file it plays, in the file's seconds) or code (the project modules it imports). Clips that share an assetId were cut from one recording; a clip's id never says so. For a canvas, the summary is each slide with its layers' ids, types and the start of each text layer's text. A timeline read can be narrowed to a frame window or one track, and a canvas read to one slide; a narrowed full read carries only the modules its clips import and names the rest. A read that names clipIds, moduleNames, sourceAssetId or modulesIndex returns those parts alone: each clip named as its summary line, or whole with its code and the modules it imports with detail 'full'; each module named with its code; modulesIndex, every module's name, how many clips draw it, whether none does, and its size, without code; and with sourceAssetId and atSec, where moments of a recording play on the timeline: every clip and frame each second lands on, none where it was cut out. A read names parts or narrows the whole, not both. A project's read also lists the problems its code, modules and geometry hold, of the whole project or of the parts a read names: code reading what a project module does not provide, the compiler's warnings, modules no clip imports, and a zoom that shows a pinned region's own picture outside the pin. Pass the returned revision as expectedRevision on an edit, so a concurrent change to the same thing is refused rather than overwritten. update_project changes the settings.",
-        "mcp": "Read a project: its title, revision and settings (its canvas size, and for a video project its frame rate, delivery loudness, magnetic main track, linkage and the kinds of track linkage reaches), with a summary of its composition by default or the whole composition with detail 'full'. The summary is each track's id, name, type, whether it is the main track and whether it is muted or hidden, and each clip's id, type, place on the timeline, speed, whether it is disabled, its volume in dB when it is not the default (null when muted) and its fade-in and fade-out seconds when set, and source: a clip plays a file (its assetId, the same id view and get_media take, and the window of the file it plays, in the file's seconds) or code (the project modules it imports). Clips that share an assetId were cut from one recording; a clip's id never says so. For a canvas, the summary is each slide with its layers' ids, types and the start of each text layer's text. A timeline read can be narrowed to a frame window or one track, and a canvas read to one slide; a narrowed full read carries only the modules its clips import and names the rest. A read that names clipIds, moduleNames, sourceAssetId or modulesIndex returns those parts alone: each clip named as its summary line, or whole with its code and the modules it imports with detail 'full'; each module named with its code; modulesIndex, every module's name, how many clips draw it, whether none does, and its size, without code; and with sourceAssetId and atSec, where moments of a recording play on the timeline: every clip and frame each second lands on, none where it was cut out. A read names parts or narrows the whole, not both. A project's read also lists the problems its code, modules and geometry hold, of the whole project or of the parts a read names: code reading what a project module does not provide, the compiler's warnings, modules no clip imports, and a zoom that shows a pinned region's own picture outside the pin. Pass the returned revision as expectedRevision on an edit, so a concurrent change to the same thing is refused rather than overwritten. update_project changes the settings. Requires the editor:read scope."
+        "inApp": "Read a project: its title, revision and settings (its canvas size, and for a video project its frame rate, delivery loudness, magnetic main track, linkage and the kinds of track linkage reaches), with a summary of its composition by default or the whole composition with detail 'full'. The summary is each track's id, name, type, whether it is the main track and whether it is muted or hidden, and each clip's id, type, place on the timeline, speed, whether it is disabled, its volume in dB when it is not the default (null when muted) and its fade-in and fade-out seconds when set, and source: a clip plays a file (its assetId, the same id view and get_media take, and the window of the file it plays, in the file's seconds) or code (the project modules it imports). Clips that share an assetId were cut from one recording; a clip's id never says so. For a canvas, the summary is each slide with its layers' ids, types and the start of each text layer's text. A timeline read can be narrowed to a frame window or one track, and a canvas read to one slide; a narrowed full read carries only the modules its clips import and names the rest. A read that names clipIds, moduleNames, sourceAssetId or modulesIndex returns those parts alone: each clip named as its summary line, or whole with its code and the modules it imports with detail 'full'; each module named with its code; modulesIndex, every module's name, how many clips draw it, whether none does, and its size, without code; and with sourceAssetId and atSec, where moments of a recording play on the timeline: every clip and frame each second lands on, none where it was cut out. A read names parts or narrows the whole, not both. A file with no served address (a file linked from the member's computer) is read as its reference, {assetId, role}, never as an empty string; writing that value back keeps the same file. A project's read also lists the problems its code, modules and geometry hold, of the whole project or of the parts a read names: code reading what a project module does not provide, the compiler's warnings, modules no clip imports, and a zoom that shows a pinned region's own picture outside the pin. Pass the returned revision as expectedRevision on an edit, so a concurrent change to the same thing is refused rather than overwritten. update_project changes the settings.",
+        "mcp": "Read a project: its title, revision and settings (its canvas size, and for a video project its frame rate, delivery loudness, magnetic main track, linkage and the kinds of track linkage reaches), with a summary of its composition by default or the whole composition with detail 'full'. The summary is each track's id, name, type, whether it is the main track and whether it is muted or hidden, and each clip's id, type, place on the timeline, speed, whether it is disabled, its volume in dB when it is not the default (null when muted) and its fade-in and fade-out seconds when set, and source: a clip plays a file (its assetId, the same id view and get_media take, and the window of the file it plays, in the file's seconds) or code (the project modules it imports). Clips that share an assetId were cut from one recording; a clip's id never says so. For a canvas, the summary is each slide with its layers' ids, types and the start of each text layer's text. A timeline read can be narrowed to a frame window or one track, and a canvas read to one slide; a narrowed full read carries only the modules its clips import and names the rest. A read that names clipIds, moduleNames, sourceAssetId or modulesIndex returns those parts alone: each clip named as its summary line, or whole with its code and the modules it imports with detail 'full'; each module named with its code; modulesIndex, every module's name, how many clips draw it, whether none does, and its size, without code; and with sourceAssetId and atSec, where moments of a recording play on the timeline: every clip and frame each second lands on, none where it was cut out. A read names parts or narrows the whole, not both. A file with no served address (a file linked from the member's computer) is read as its reference, {assetId, role}, never as an empty string; writing that value back keeps the same file. A project's read also lists the problems its code, modules and geometry hold, of the whole project or of the parts a read names: code reading what a project module does not provide, the compiler's warnings, modules no clip imports, and a zoom that shows a pinned region's own picture outside the pin. Pass the returned revision as expectedRevision on an edit, so a concurrent change to the same thing is refused rather than overwritten. update_project changes the settings. Requires the editor:read scope."
       },
       "effect": "read",
       "group": "editor",
@@ -10788,7 +10855,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "52ee2fd7fb5172a39eebd812f20b6df38dc1b91e4823e4483275c3b9836b673d",
+  "version": "10cccab14c1a1c25f312f6a5358915e41a196519f0fdde5c69b8c02b1f075a2f",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",
@@ -10812,6 +10879,16 @@
       "template",
       "style_library",
       "tier_list"
+    ],
+    "BRAND_KIT_SUGGESTION_ACTIONS": [
+      "approve",
+      "reject"
+    ],
+    "BRAND_KIT_SUGGESTION_TARGETS": [
+      "section",
+      "colors",
+      "title_font",
+      "body_font"
     ],
     "CANVAS_ANCHORS": [
       "center",

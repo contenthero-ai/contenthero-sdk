@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.4.59
+
+- `getBrandKit` returns the brand kit's open `suggestions`, and `updateBrandKit` takes `resolveSuggestions` (approve or reject, with an optional edited value) to settle them. `extract: true` now refreshes every source and turns changes to filled fields into suggestions.
+
+## 0.4.58
+
 - `deleteExport(exportId)` permanently deletes one export and its file.
 - Framing is a crop: cards and spaces carry `coverCrop` (a crop value, was `coverPosition`) and an avatar carries `imageCrop`; `null` centers the picture. Breaking for typed consumers; this ships as a patch release.
 

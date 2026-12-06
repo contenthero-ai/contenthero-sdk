@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.3.50
+
+- `brandkit update --resolve-suggestions <json>` approves or rejects suggested changes; `--extract` refreshes every source.
 - `export delete <exportId> --yes` permanently deletes one export and its file.
 - Framing is a crop: `card create`, `card update`, `space create` and `space update` take `--cover-crop <json>`, and `avatar update` takes `--image-crop <json>`. The value is a crop as JSON, or `null` to center the picture; a malformed crop is refused before any request.
 

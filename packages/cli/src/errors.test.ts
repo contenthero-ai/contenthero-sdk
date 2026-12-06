@@ -73,3 +73,11 @@ test('answerBehindFault gives the answer only for this CLI\'s own fault after th
   assert.equal(answerBehindFault(new ContentHeroError('from the server')), null)
   assert.equal(answerBehindFault(new CliError('bad flag')), null)
 })
+
+test('suggestion conflicts retain current values in human and machine errors', async () => {
+  const { ConflictError } = await import('@contenthero/sdk')
+  const conflict = { id: 's1', status: 'stale', current: 'Concurrent body', currentVersion: 3 }
+  const error = new ConflictError('Suggestion changed', { code: 'brand_kit_suggestion_conflict', conflict })
+  assert.deepEqual(errorFieldsFor(error), { code: 'brand_kit_suggestion_conflict', conflict })
+  assert.match(messageForError(error), /Concurrent body/)
+})

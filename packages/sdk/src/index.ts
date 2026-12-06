@@ -90,6 +90,7 @@ export type {
   LogoLayout,
   LogoColorMode,
   BrandKitLogo,
+  BrandKitSuggestion,
   BrandKitAsset,
   BrandKitSocialAccount,
   BrandKitLogoInput,

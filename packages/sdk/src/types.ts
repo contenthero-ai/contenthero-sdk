@@ -1589,6 +1589,7 @@ export interface BrandKitSummarySection extends Omit<BrandKitSection, 'body' | '
 
 /** Every section of a kit without bodies. The cheap first read: decide what to load, then load just that. */
 export interface BrandKitSummaryRead {
+  suggestions: BrandKitSuggestion[]
   id: string
   name: string
   sections: BrandKitSummarySection[]
@@ -1596,6 +1597,7 @@ export interface BrandKitSummaryRead {
 
 /** What a filtered `getBrandKit` returns: the kit's id and name, and just the sections asked for, with bodies. */
 export interface BrandKitSectionsRead {
+  suggestions: BrandKitSuggestion[]
   id: string
   name: string
   sections: BrandKitSection[]
@@ -1722,18 +1724,30 @@ export interface SearchBrandKnowledgeOptions {
   threshold?: number
 }
 
+export interface BrandKitSuggestion {
+  id: string
+  target: (typeof import('./contract.generated.js').BRAND_KIT_SUGGESTION_TARGETS)[number]
+  sectionId: string | null
+  proposed: unknown
+  current: unknown
+  currentVersion?: number
+  createdAt: string
+}
+
 /** Full brand kit as returned by `getBrandKit` (the whole document). */
 export interface BrandKit extends BrandKitSummary {
+  import?: BrandImportOutcome
+  suggestions: BrandKitSuggestion[]
   /** The brand's websites, in order. The first is the primary site, where logos, colors and fonts come from. */
   websiteUrls: string[]
   /**
-   * Where VISUAL extraction (logos, colors, fonts, from the first website) has got to: 'idle', 'extracting',
+   * Where VISUAL extraction (logos from every website, colors and fonts from the primary) has got to: 'idle', 'extracting',
    * 'reviewing', 'complete', 'failed'. Poll it after `createBrandKit({ extract: true })` or `extractBrandKit`.
    */
   extractionStatus?: string | null
   /**
    * Where the ANALYSIS has got to: the job that reads every website and the kit's own YouTube and Instagram posts
-   * and writes its empty sections. 'queued' includes waiting for new accounts' posts and transcripts; null means
+   * and fills empty sections or proposes revisions to filled sections. 'queued' includes waiting for new accounts' posts and transcripts; null means
    * the kit has never been analyzed. Poll it alongside `extractionStatus`.
    */
   analysisStatus?: 'queued' | 'running' | 'done' | 'failed' | null
@@ -1877,6 +1891,7 @@ export interface BrandTypography {
 
 /** Identity fields writable via `updateBrandKit` (allow-listed server-side). */
 export interface UpdateBrandKitInput {
+  resolveSuggestions?: ToolInput<'update_brand_kit'>['resolveSuggestions']
   /** Archive the kit. Not combined with any other field. */
   archive?: true
   name?: string
@@ -1931,15 +1946,16 @@ export interface UpdateBrandKitInput {
   brandAccounts?: BrandKitAccountInput[]
   inspirationAccounts?: BrandKitAccountInput[]
   /**
-   * Re-run the import after applying this patch: visuals from the first website, and the analysis of every website
-   * and the kit's own accounts, which writes only into sections still empty.
+   * Refresh sources after applying this patch: colors and fonts from the primary website, logos and analysis from every website
+   * and the kit's own readable accounts. Empty fields fill, differing filled fields become suggestions, and logos append.
+   * Returns immediately; an active run returns 409.
    */
   extract?: boolean
 }
 
 /** Fields accepted when creating a brand kit. */
 /** A new kit. It cannot be made the default in the same call: `isDefault` is for `updateBrandKit`. */
-export interface CreateBrandKitInput extends Omit<UpdateBrandKitInput, 'isDefault'> {
+export interface CreateBrandKitInput extends Omit<UpdateBrandKitInput, 'isDefault' | 'resolveSuggestions'> {
   /** Optional when a website or a social profile is given: it then defaults to the first site's hostname or the @handle. */
   name?: string
   /** Caller-minted id, so a create can be made idempotent. Must be a UUID. */

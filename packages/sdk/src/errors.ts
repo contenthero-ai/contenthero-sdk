@@ -86,7 +86,7 @@ export class ValidationError extends ContentHeroError {
 }
 
 /**
- * 409: what you tried to change has moved on since you read it. Nothing was written.
+ * 409: what you tried to change has moved on. Ordered suggestion decisions may already have resolved earlier entries.
  *
  * `conflicts` is set when the server names each stale item with its current state (brand kit section writes send
  * `{ key, version, body }` per section); re-read, reapply your change, and send the new `expectedVersion`. Other
@@ -94,6 +94,8 @@ export class ValidationError extends ContentHeroError {
  */
 export class ConflictError extends ContentHeroError {
   readonly conflicts?: Array<Record<string, unknown>>
+  /** Current state of a suggestion refused during resolution. */
+  readonly conflict?: { id: string; status: string; current?: unknown; currentVersion?: number }
   /** Set on a revision conflict (`code` is `revision_conflict`): the revision the edit was built on. */
   readonly expectedRevision?: number
   /** Set on a revision conflict: the revision the project is at now. Read the project again, redo the edit on it. */
@@ -111,6 +113,7 @@ export class ConflictError extends ContentHeroError {
     message = 'Conflict',
     options?: ContentHeroErrorOptions & {
       conflicts?: Array<Record<string, unknown>>
+      conflict?: ConflictError['conflict']
       code?: string
       expectedRevision?: number
       currentRevision?: number
@@ -120,6 +123,7 @@ export class ConflictError extends ContentHeroError {
     super(message, options)
     this.name = 'ConflictError'
     this.conflicts = options?.conflicts
+    this.conflict = options?.conflict
     this.code = options?.code
     this.expectedRevision = options?.expectedRevision
     this.currentRevision = options?.currentRevision
@@ -463,6 +467,8 @@ export function errorFromResponse(status: number, body: unknown, meta: ResponseM
     case 409:
       return new ConflictError(message, {
         ...options,
+        code: typeof record?.code === 'string' ? record.code : undefined,
+        conflict: record?.code === 'brand_kit_suggestion_conflict' ? record.conflict as ConflictError['conflict'] : undefined,
         conflicts: Array.isArray(record?.conflicts) ? (record.conflicts as Array<Record<string, unknown>>) : undefined,
         ...(record?.code === 'revision_conflict'
           ? {
