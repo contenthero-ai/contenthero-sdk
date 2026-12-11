@@ -45,6 +45,7 @@ claude mcp add contenthero --env CONTENTHERO_API_KEY=ch_live_xxx -- npx -y @cont
 | --- | --- | --- |
 | `CONTENTHERO_API_KEY` | yes | - |
 | `CONTENTHERO_BASE_URL` | no | `https://app.contenthero.ai` |
+| `CONTENTHERO_MEDIA_HOST` | no | `media.contenthero.ai` |
 
 ## Usage
 

@@ -1,6 +1,7 @@
 import { commentAuthor } from './comment-author.js'
 import type { ModelCapabilities, JobWait, AccountIdNotFound, EmptyReason, AudioFacts, PlanLimitRefusal, ApplyEditorOpsResult, AudioMapAnswer, AudioMapSound, AudioMapSummary, AudioMapWindow, EvidenceSheet, Charge, CodeDiagnostic, ContentAnalysisCostEstimate, ContentVideo, ContentSlide, ContentVideoCuts, ContentVideos, DocumentFinding, EditorOpResult, ExportLoudness, GenerationReference, JobKind, Loudness, MediaShare, PictureNotReady, PicturePart, ProjectPartName, ProjectPicturePart, ProjectReadScope, ModuleIndexEntry, ProjectStyleLibrary, CommentThread, ProjectShare, ProjectSourcePart, ResolvedMediaBatchItem, TranscribeCostEstimate, Transcription, LinkTranscription } from './types.js'
 import { statusTarget } from './types.js'
+import type { LevelsPart } from './types.js'
 import type { LimitError } from './errors.js'
 
 /**
@@ -1056,6 +1057,28 @@ export function describeProjectPicture(part: ProjectPicturePart | null | undefin
   const unseen = part.unseen ?? []
   if (unseen.length) lines.push(`${unseen.length} clip${unseen.length === 1 ? '' : 's'} on this page ${unseen.length === 1 ? 'is' : 'are'} not seen by it (code, text or a shape; a still image; a file not stored here), listed in unseen with why.`)
   if (part.cost) lines.push(`Answering it was charged ${credits(part.cost.credits)}.`)
+  return lines
+}
+
+/** A loudness for a line: one decimal and its unit, or silence. */
+const lufsLabel = (lufs: number | null) => (lufs === null ? 'silent' : `${lufs.toFixed(1)} LUFS`)
+
+/**
+ * A project window's level reading in lines: the window, where anyone speaks, and each sounding clip with its mean while
+ * anyone speaks and while no one does, or why its level is not known. Each clip's stretches are the structured output.
+ */
+export function describeLevels(part: LevelsPart | null | undefined): string[] {
+  if (!part) return []
+  if (part.status !== 'ready') return [`The levels of the project's window: unavailable (${part.reason.trim().replace(/\.+$/, '')})`]
+  const { fromFrame, toFrame } = part.window
+  const lines = [`The levels of the project's window, frames ${fromFrame} to ${toFrame} at ${part.fps} fps, as heard after each clip's volume, keyframes, fades and mute.`]
+  lines.push(part.speech.length ? `Speech: ${part.speech.map(([s, e]) => `${s}-${e}`).join(', ')}.` : 'No one speaks in this window, as far as the transcripts know.')
+  if (!part.clips.length) lines.push('No clip sounds in this window.')
+  for (const clip of part.clips) {
+    const head = `${clip.clipId} (${clip.type}${clip.voice ? ', voice' : ''}, track ${clip.trackId}) frames ${clip.span[0]}-${clip.span[1]}`
+    const known = clip.level ? `${clip.level.length} stretch${clip.level.length === 1 ? '' : 'es'}; while speech ${lufsLabel(clip.whileSpeech)}, without speech ${lufsLabel(clip.withoutSpeech)}` : 'level unknown'
+    lines.push(`${head}: ${known}.${clip.unknown ? ` ${clip.unknown}` : ''}`)
+  }
   return lines
 }
 

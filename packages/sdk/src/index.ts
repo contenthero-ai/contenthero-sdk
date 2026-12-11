@@ -369,6 +369,9 @@ export type {
   LiveViewResult,
   PicturePart,
   ProjectPicturePart,
+  LevelsPart,
+  LevelStretch,
+  ClipLevels,
   PictureNotReady,
   PictureMoment,
   PictureBox,
@@ -410,6 +413,7 @@ export type {
   StartExportInput,
   StartTierListExportInput,
   ExportJob,
+  ExportQuote,
   ExportLoudness,
   ExportFormatSpec,
   ExportFormatCatalog,
@@ -479,6 +483,7 @@ export {
 } from './errors.js'
 export type { ContentHeroErrorOptions, LimitAction, LimitCode, RevisionOverlap, SubmittedJob } from './errors.js'
 export type { WaitCall } from './describe.js'
+export { describeLevels } from './describe.js'
 export { PASS_REVISION_LINE, describePartsAsked, describeModulesIndex, chargeSentence, describeAccountIdsNotFound, describeEmptyReason, describeCharge, describeClip, describeContentSlides, describeJobWait, describeDocumentFindings, describeStyleLibraryPins, describeCommentThread, describeCommentAnchor, describeFinding, describeCodeWarnings, describeContentVideo, describeContentVideoCuts, contentVideosPending, describeVideoCostDetail, describeAudioMap, isNewerAudioMap, NEWER_FORMAT_LINE, KNOWN_AUDIO_MAP_VERSION, describeAudioMapSummary, describeSegmentWords, describeWordTiming, describeAudioMapWindow, describeContentVideoWindow, describeAudioMapSound, describeEvidenceSheet, contentVideoLabel, describeCrop, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describePending, describeAdjusted, describeReserved, describeScope, describeSoundMeasurement, describeSourceSound, describePicturePart, describeProjectPicture, withCodeWarnings, withExportLoudness, transcriptionSource, itemHandle, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState } from './describe.js'
 export * from './contract.generated.js'
 export { contractField, contractChoices, optionFromContract } from './contract.js'

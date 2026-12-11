@@ -4795,6 +4795,8 @@ export interface ViewResult {
   clip?: Record<string, unknown>
   /** A project window's picture analysis, from its clips' sources (a source's rides on `clip.picture`). */
   picture?: ProjectPicturePart
+  /** A project window's level reading (`levels`): each sounding clip as heard, and where anyone speaks. */
+  levels?: LevelsPart
   /**
    * A comment thread (`commentId`): the thread as `listComments` reports it, plus `shown`: what was drawn on the
    * images in `rendered` (`kind`, `frames`, `span`, `slideId`, `drawn`, `clips`, `note`).
@@ -4972,6 +4974,46 @@ export type ProjectSourcePart =
   | PictureNotReady
 
 /**
+ * One stretch of a clip as heard: timeline frames `[fromFrame, toFrame)` and its loudness in LUFS, null for silence.
+ */
+export type LevelStretch = [fromFrame: number, toFrame: number, lufs: number | null]
+
+/** One sounding clip of a level reading. */
+export interface ClipLevels {
+  clipId: string
+  trackId: string
+  /** The clip's type (`audio`, `video`, a graphic's `code`, ...). */
+  type: string
+  /** True when the clip's transcript has words in the window: it carries a voice. */
+  voice: boolean
+  /** Where it sounds in the window: timeline frames `[from, to)`. */
+  span: [number, number]
+  /** Its loudness as heard (after its volume, volume keyframes, fades and mute), in stretches; null when none of it is known. */
+  level: LevelStretch[] | null
+  /** Its mean loudness while anyone speaks, and while no one does; null when silent there or there are no such frames. */
+  whileSpeech: number | null
+  withoutSpeech: number | null
+  /** Why its level, or part of it, is not known. Absent when all of it is. */
+  unknown?: string
+}
+
+/**
+ * A project window's level reading (`view` with `levels`): every sounding clip's loudness as heard, from the saved
+ * project's plan and its sources' stored loudness, and where anyone speaks. Frames are the timeline's own.
+ */
+export type LevelsPart =
+  | {
+      status: 'ready'
+      fps: number
+      /** The window read: timeline frames `[fromFrame, toFrame)`. */
+      window: { fromFrame: number; toFrame: number }
+      /** Where anyone speaks: timeline frames `[from, to)`. */
+      speech: Array<[number, number]>
+      clips: ClipLevels[]
+    }
+  | { status: 'unavailable'; reason: string }
+
+/**
  * A project window's picture analysis: each source its clips play, by its `assetId`, with its part (every moment and
  * track naming the clips it plays on), the clips the analysis does not see and why (`no_file`: code, text or a shape;
  * `still`: an image; `not_stored`: a file not stored here), one `nextCursor` for every list, and `cost.credits` when the user was charged.
@@ -5047,6 +5089,8 @@ export interface ViewInput {
   frames?: number[]
   /** How many frames to take per second of the range, or of a source's window, stepping from its first frame. */
   perSecond?: number
+  /** Where a render, video or sound draws: 'device' (the default) is the user's own computer, free; one that cannot take it returns the call at once with the reason and the cloud's cost. 'cloud' spends the user's credits and records your call as their approval: name it only after the user agrees. */
+  placement?: 'device' | 'cloud'
   /**
    * `frames` returns each frame as its own image; `sheets` tiles them into contact sheets, an edit's frames numbered and
    * a source's labeled with its second under each tile. Omit to choose by how many fit one response.
@@ -5113,6 +5157,8 @@ export interface ViewInput {
   where?: boolean
   /** The window's picture analysis: cuts, fades, black, camera movement, text on screen, faces and the pointer. */
   picture?: boolean
+  /** How loud each sounding clip of the project is heard over `fromFrame` to `toFrame`, read without a render (`LevelsPart`). */
+  levels?: boolean
   /** The class of thing `where` answers from the file's own analysis, or that a given `track` box is followed as (`VIEW_PICTURE_INPUT_TEXT.detector`). */
   detector?: ViewDetector
   /** One thing to follow on every frame of a source's window: a candidate's id, or a seed you found yourself (`VIEW_PICTURE_INPUT_TEXT.track`). */
@@ -5290,7 +5336,6 @@ export interface LinkedTracks {
  */
 export type Loudness = number | 'off'
 
-
 /** A saved version of a project, as the version history lists it and a save returns it. */
 export interface ProjectVersion {
   id: string
@@ -5401,6 +5446,27 @@ export interface StartExportInput {
   timecodes?: boolean
   /** Rendered exports (video and sound) only: this export's loudness, in place of the project's own. Omitted, the project's. */
   loudness?: Loudness
+  /**
+   * Video, sound, picture and document exports only: where it renders. 'device' (the default) is the user's own computer, which is free; if it cannot take
+   * the export now, the call is refused at once with the reason and what the cloud would cost, and nothing renders. 'cloud' spends
+   * the user's credits and records your call as their approval, so name it only after the user agrees.
+   */
+  placement?: 'device' | 'cloud'
+  /** Video, sound, picture and document exports only: run nothing and answer what the export would cost on each (`ExportQuote`). Use `getExportCost`. */
+  getCost?: boolean
+}
+
+/** What one export would cost where it could run: the user's computer (free) and the cloud (credits). Both are estimates. */
+export interface ExportQuote {
+  getCost: true
+  device: {
+    free: true
+    /** About how long it takes on the user's computer. */
+    estimatedSeconds: number
+    /** Present when the computer cannot take the export now: why. */
+    blocked?: { reason: string; message: string }
+  }
+  cloud: { credits: number; estimatedSeconds: number }
 }
 
 /** Options for exporting a tier list: pictures of its tabs, one per tab. All optional. */
@@ -5421,6 +5487,10 @@ export interface StartTierListExportInput {
   postIds?: string[]
   /** With `google-drive`: the connected drive to save into. Omitted, the default one. */
   driveAccountId?: string
+  /** Where the pictures are drawn: 'device' (the default) is the user's own computer, free; 'cloud' spends credits and records your call as the user's approval. */
+  placement?: 'device' | 'cloud'
+  /** Run nothing and answer what the pictures would cost on each (`ExportQuote`). Use `getTierListExportCost`. */
+  getCost?: boolean
 }
 
 /** How an export's loudness came out, once it has finished. */
@@ -5453,6 +5523,10 @@ export interface ExportJob {
   /** The export's public share page, present once status is 'completed'. Every export has one. */
   shareUrl?: string | null
   errorMessage?: string | null
+  /** What it cost: free when it ran on the user's computer, the credits charged when a cloud render was paid for. */
+  charge?: Charge
+  /** Present when the user's computer could not take or finish the export and the cloud was not named: why, and what the cloud would cost. Ask the user, then export again with placement 'cloud'. */
+  blocked?: { reason: string; message: string; cloud?: { credits: number; estimatedSeconds: number } }
   /** The item that stopped a failed export, when one did: `errorMessage` names it for a person, without its id. */
   itemId?: string
   /** Overall progress, 0 to 1, across every stage of the export. Never lower than an earlier read. */

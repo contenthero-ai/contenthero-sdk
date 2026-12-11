@@ -89,6 +89,13 @@ export function toLoudness(value: string): Loudness {
   return n
 }
 
+/** Where a render runs: the user's own computer or the cloud. */
+export function toPlacement(value: string): 'device' | 'cloud' {
+  const v = value.trim().toLowerCase()
+  if (v === 'device' || v === 'cloud') return v
+  throw new CliError(`Expected "device" or "cloud", got "${value}".`, EXIT.USAGE)
+}
+
 /** Collect a repeatable option (e.g. --ref a --ref b) into an array. */
 export function collect(value: string, previous: string[] = []): string[] {
   return [...previous, value]

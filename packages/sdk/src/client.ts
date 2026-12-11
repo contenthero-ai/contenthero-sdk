@@ -102,6 +102,7 @@ import type {
   StartExportInput,
   StartTierListExportInput,
   ExportJob,
+  ExportQuote,
   ExportFormatCatalog,
   LinkFormats,
   CodeGuide,
@@ -2256,6 +2257,7 @@ export class ContentHero {
     if (typeof input.count === 'number') params.set('count', String(input.count))
     if (input.frames?.length) params.set('frames', input.frames.join(','))
     if (typeof input.perSecond === 'number') params.set('perSecond', String(input.perSecond))
+    if (input.placement) params.set('placement', input.placement)
     if (input.layout) params.set('layout', input.layout)
     if (input.sound) params.set('sound', 'true')
     if (input.video) params.set('video', 'true')
@@ -2278,6 +2280,7 @@ export class ContentHero {
     if (input.find) params.set('find', input.find)
     if (input.where) params.set('where', 'true')
     if (input.picture) params.set('picture', 'true')
+    if (input.levels) params.set('levels', 'true')
     if (input.detector) params.set('detector', input.detector)
     // A candidate's id goes as it is; a seed given by hand goes as its JSON, which the server reads back into a time and a box.
     if (input.track) params.set('track', typeof input.track === 'string' ? input.track : JSON.stringify(input.track))
@@ -2453,11 +2456,24 @@ export class ContentHero {
   }
 
   /**
+   * What a video, sound, picture or document export would cost on each place it can run: the user's computer (free, about how long, or why it cannot
+   * take it now) and the cloud (credits, about how long). Runs nothing and spends nothing. Requires the `editor:write` scope.
+   */
+  async getExportCost(projectId: string, input: Omit<StartExportInput, 'getCost' | 'placement'> = {}): Promise<ExportQuote> {
+    return this.request<ExportQuote>('POST', `/api/v1/projects/${encodeURIComponent(projectId)}/export`, { ...input, getCost: true })
+  }
+
+  /**
    * Export tabs of a tier list as pictures in the library: one picture per tab, drawn as the board shows it when
    * presented. Returns the export to wait on, as `startExport` does. Staff only.
    */
   async startTierListExport(tierListId: string, input: StartTierListExportInput = {}): Promise<ExportJob> {
     return this.request<ExportJob>('POST', `/api/v1/tier-lists/${encodeURIComponent(tierListId)}/export`, input)
+  }
+
+  /** What a tier list's pictures would cost on each place they can be drawn. Runs nothing and spends nothing. */
+  async getTierListExportCost(tierListId: string, input: Omit<StartTierListExportInput, 'getCost' | 'placement'> = {}): Promise<ExportQuote> {
+    return this.request<ExportQuote>('POST', `/api/v1/tier-lists/${encodeURIComponent(tierListId)}/export`, { ...input, getCost: true })
   }
 
   /**

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Removed project ducking: `ProjectSettings.ducking`, `UpdateProjectInput.ducking`, the `Ducking`, `DuckingChange` and `DuckingParams` types and `describeDucking`. A project no longer lowers sound under speech; levels are set with clip volume and volume keyframes. `updateProject` with `ducking` is refused. Breaking for typed consumers; this ships as a patch release.
+
+## 0.4.60
+
+- Picture exports (png, jpg) and tier list exports take `placement`, and `getTierListExportCost(tierListId, input)` answers what a tier list's pictures would cost on the user's computer and in the cloud.
+- `view` takes `placement` (`device`, the user's own computer and the default, or `cloud`). A computer that cannot draw a render, video or sound refuses the call at once with the reason and what the cloud would cost.
+
+- `startExport` takes `placement` (`device`, the user's own computer and the default, or `cloud`) and `getExportCost(projectId, input)` answers what a video or sound export would cost on each. A computer that cannot take the export is refused at once with the reason and the cloud's cost; a failed export carries `blocked` with the same.
+
 ## 0.4.59
 
 - `getBrandKit` returns the brand kit's open `suggestions`, and `updateBrandKit` takes `resolveSuggestions` (approve or reject, with an optional edited value) to settle them. `extract: true` now refreshes every source and turns changes to filled fields into suggestions.

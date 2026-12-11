@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ContentHero, ValidationError, GenerationTimeoutError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION } from '@contenthero/sdk'
-import { buildServer, attachmentsFor, MEDIA_HOST } from './server.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { buildServer, attachmentsFor, registerTools, MEDIA_HOST } from './server.js'
 import { completedResult } from './format.js'
 import { createHash } from 'node:crypto'
 import { GENERATION_WIDGET_URI, WIDGET_RESOURCE_META } from './widget-resource.js'
@@ -2976,6 +2977,13 @@ test("a render's exact audio map rides once, in the structured data, never in th
   assert.doesNotMatch(String(summary), /Live context/)
 })
 
+test('view sends the render placement the caller chose', async () => {
+  let asked: Record<string, unknown> = {}
+  const mcp = await connect(fakeClient({ view: async (input: Record<string, unknown>) => ((asked = input), { rendered: { renderId: 'r1', state: 'done', kind: 'sound' } }) }))
+  await mcp.callTool({ name: 'view', arguments: { projectId: 'p1', sound: true, placement: 'cloud' } })
+  assert.equal(asked.placement, 'cloud')
+})
+
 test('get_content and view carry the exact audio map in structuredContent, beside the readable text', async () => {
   const video = { copy: { status: 'ready' }, videos: [{ slide: 0, copy: { status: 'ready' }, audioMap: { status: 'ready', window: AUDIO_WINDOW } }] }
   const mcp = await connect(fakeClient({ getContent: async () => ({ id: 'c1', title: 'x', hashtags: [], analysis: { status: 'absent' }, video }) }))
@@ -4621,6 +4629,40 @@ test('an image yields an inline BLOCK; video yields text alone', async () => {
   }
 })
 
+/** A deployment on its own gateway (development) serves files from another host, and previews have to follow it. */
+test("get_media previews an image from the deployment's own media host, and no other deployment's", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () =>
+    new Response(Buffer.from('fake-image-bytes'), { status: 200, headers: { 'content-type': 'image/jpeg', 'content-length': '16' } })) as typeof fetch
+  const url = 'https://media-dev.example.test/u/a.png?t=tok'
+  const client = fakeClient({
+    getMediaBatch: async (items) => ({ items: [{ ok: true, input: items[0], url, imageUrl: url, kind: 'image', mediaId: 'Out12345', otherMediaIds: [] }] }),
+  })
+  const previews = async (mediaHost?: string) => {
+    const server = new McpServer({ name: 'hosted', version: '0' })
+    registerTools(server, { getClient: () => client as never, mediaHost })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const mcp = new Client({ name: 'test', version: '0' })
+    await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)])
+    const res = await mcp.callTool({ name: 'get_media', arguments: { items: [{ mediaId: 'Out12345' }] } })
+    return (res.content as { type: string }[]).filter((c) => c.type === 'image').length
+  }
+  try {
+    assert.equal(await previews('media-dev.example.test'), 1)
+    assert.equal(await previews(), 0, 'production does not fetch a host it does not serve from')
+
+    // The local (stdio) server reads the same setting from its environment.
+    process.env.CONTENTHERO_MEDIA_HOST = 'media-dev.example.test'
+    const local = await connect(client)
+    const res = await local.callTool({ name: 'get_media', arguments: { items: [{ mediaId: 'Out12345' }] } })
+    assert.equal((res.content as { type: string }[]).filter((c) => c.type === 'image').length, 1)
+    assert.match(local.getInstructions() ?? '', /media-dev\.example\.test/)
+  } finally {
+    globalThis.fetch = realFetch
+    delete process.env.CONTENTHERO_MEDIA_HOST
+  }
+})
+
 test('⛔ an oversized image degrades to text rather than eating the context', async () => {
   // A BACKSTOP, not a budget: real generated images are expected to pass. It exists so one pathological
   // file cannot put tens of megabytes of base64 into every later turn of the conversation.
@@ -5166,6 +5208,8 @@ const SPENDING_CALLS = {
   add_brand_knowledge: { brandKitId: 'bk1', sourceType: 'text', text: 'a note' },
   analyze_content: { contentId: 'c1' },
   import: { url: 'https://www.youtube.com/watch?v=x' },
+  export: { projectId: 'p1', format: 'mp4' },
+  export_tier_list: { tierListId: 't1' },
 }
 
 test('every tool that spends reports its cost the same way', async () => {
@@ -5182,6 +5226,8 @@ test('every tool that spends reports its cost the same way', async () => {
       createAvatar: async () => ({ avatar: { id: 'av1', shortId: 'abc', appUrl: 'https://app/av1', name: 'Mika' }, status: 'processing', message: '', charge: CHARGE }),
       analyzeContent: async () => ({ contentId: 'c1', analysis: { status: 'complete', sections: [], data: {} }, charge: CHARGE }),
       addBrandKnowledge: async () => ({ item: { id: 'kn1', title: 'a note', sourceType: 'text' }, charge: CHARGE }),
+      exportProjectAndWait: async () => ({ exportId: 'x1', shortId: 'Exp00001', appUrl: 'https://app/x1', status: 'completed', outputUrl: 'https://cdn/x1.mp4', shareUrl: null, charge: CHARGE }),
+      exportTierListAndWait: async () => ({ exportId: 'x2', shortId: 'Exp00002', appUrl: 'https://app/x2', status: 'completed', outputUrl: 'https://cdn/x2.png', shareUrl: null, charge: CHARGE }),
       import: async () => ({ outputId: 'im1', shortId: 'Imp00001', appUrl: 'https://app/m/Imp00001', url: 'https://cdn/v.mp4', alreadyExisted: false, contentType: 'video', charge: CHARGE }),
     }),
   )

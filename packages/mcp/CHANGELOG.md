@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.4.63
+
+- The model widget shows HappyHorse with its own mark.
+- A deployment other than production can name its media host (`mediaHost` when hosted, `CONTENTHERO_MEDIA_HOST` locally), so previews, the widget and the instructions follow it.
+
 ## 0.4.62
 
 - `get_brand_kit` returns open `suggestions`; `update_brand_kit` takes `resolveSuggestions` to approve or reject them. `extract: true` refreshes every source and suggests changes to filled fields.

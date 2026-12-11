@@ -136,6 +136,7 @@ import type {
   TranscriptResult,
   MediaTranscriptResult,
   ExportJob,
+  ExportQuote,
   ExportFormatCatalog,
   LinkFormats,
   CodeGuide,
@@ -145,6 +146,7 @@ import type {
   BrandImportOutcome,
   AudioMapAnswer,
   EvidenceSheet,} from '@contenthero/sdk'
+import { describeLevels, type LevelsPart } from '@contenthero/sdk'
 import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
 export function text(body: string, isError = false): CallToolResult {
@@ -1321,8 +1323,12 @@ export function statusActionResult(
  */
 function listingLink(item: { url: string | null; smallUrl?: string | null }): string {
   if (item.smallUrl) return ` | small copy: ${item.smallUrl}`
-  return item.url ? ` | ${item.url}` : ''
+  // A string by its type; anything else (a reference object from an older server) is no link, never "[object Object]".
+  return typeof item.url === 'string' && item.url ? ` | ${item.url}` : ''
 }
+
+/** What a library file with no link means: its bytes are only on the person's computer (the same sentence's action as a refusal says). */
+const LOCAL_ONLY_LISTING = ' | only on your computer, upload the original first to get a link'
 
 /**
  * One stock catalog item: its name, the credit it is used under, and the media id to place it by. A stock item is not
@@ -1367,7 +1373,7 @@ export function mediaListResult(page: MediaListResult): CallToolResult {
     const assetStr = m.assetId ? ` | asset ${m.assetId}` : ''
     // Every item is a single variation carrying its resolved url; surface it inline so the agent can
     // reference the media directly (e.g. add it to a timeline) without a get call.
-    const urlStr = listingLink(m)
+    const urlStr = listingLink(m) || LOCAL_ONLY_LISTING
     return `- [${m.kind ?? 'file'}] ${m.model ?? ''} (${idOf({ id: m.mediaId, appUrl: m.appUrl }, 'media')})${varTag}${favTag}${originTag}${displayStr}${nameStr}${descStr}${durStr}${sizeStr}${assetStr} | ${m.source}${promptStr}${urlStr}`
   })
   return text(lines([`${items.length} item(s):`, ...rows, moreLine(page.nextCursor)]))
@@ -3003,6 +3009,15 @@ export function connectedAccountResult(a: ConnectedAccount): CallToolResult {
 }
 
 /** Map any thrown error onto a readable isError result. */
+/** The one line a blocked device and its cloud quote read as: nothing rendered and nothing was spent. */
+function deviceBlockedOf(err: unknown): { line: string; data: { reason?: string; cloud?: { credits: number; estimatedSeconds: number } } } | null {
+  if (!(err instanceof ContentHeroError) || err.status !== 409) return null
+  const body = err.body as { code?: string; reason?: string; cloud?: { credits: number; estimatedSeconds: number } } | null
+  if (body?.code !== 'DEVICE_BLOCKED') return null
+  const cloud = body.cloud ? ` In the cloud it would cost ${body.cloud.credits} credits and take about ${body.cloud.estimatedSeconds} s. Ask the user, then call again with placement cloud.` : ' Ask the user, then call again with placement cloud.'
+  return { line: `${err.message} Nothing rendered and nothing was spent.${cloud}`, data: { reason: body.reason, cloud: body.cloud } }
+}
+
 export function errorResult(err: unknown): CallToolResult {
   // A limit (credits, the spend cap, storage, a plan limit): the message is written for the person, so it is relayed
   // as is, with the ways out in the order to offer them. Nothing ran and nothing was charged.
@@ -3020,6 +3035,8 @@ export function errorResult(err: unknown): CallToolResult {
   if (err instanceof ConflictError && err.conflict) {
     return { ...text(`${err.message}\n${JSON.stringify({ code: err.code, conflict: err.conflict })}`, true), structuredContent: { error: err.message, code: err.code, conflict: err.conflict } }
   }
+  const blocked = deviceBlockedOf(err)
+  if (blocked) return { ...text(blocked.line, true), structuredContent: { error: err instanceof Error ? err.message : '', code: 'DEVICE_BLOCKED', ...blocked.data } }
   if (err instanceof ContentHeroError) return text(err.message, true)
   // Not the server's error, and the server did answer: this connector could not read that answer (a newer server's
   // shape). Hand the answer over as data with the way out, as a success, so the agent can still use it.
@@ -3411,10 +3428,17 @@ export function viewResult(
   const rendered = isPlainRecord(result.rendered) ? result.rendered : null
   const renderedSound = isPlainRecord(result.renderedSound) ? result.renderedSound : null
   const projectPicture = isPlainRecord(result.picture) ? result.picture : null
-  if (projectPicture && !rendered && !renderedSound && !live) {
-    const part = projectPicture as unknown as ProjectPicturePart
-    const said = [...describeProjectPicture(part), ...[moreLine(part.status === 'ready' ? part.nextCursor : null)].filter((l): l is string => l !== null)]
-    return text(`${said.join('\n')}\n\n${JSON.stringify(projectPicture)}`)
+  // A project window's levels (`levels`): numbers only, read without a render, so never beside one.
+  const projectLevels = isPlainRecord(result.levels) ? result.levels : null
+  if ((projectPicture || projectLevels) && !rendered && !renderedSound && !live) {
+    const part = projectPicture as unknown as ProjectPicturePart | null
+    const said = [
+      ...describeProjectPicture(part),
+      ...[moreLine(part?.status === 'ready' ? part.nextCursor : null)].filter((l): l is string => l !== null),
+      ...describeLevels(projectLevels as unknown as LevelsPart | null),
+    ]
+    const parts = { ...(projectPicture ? { picture: projectPicture } : {}), ...(projectLevels ? { levels: projectLevels } : {}) }
+    return text(`${said.join('\n')}\n\n${JSON.stringify(parts)}`)
   }
   if (!rendered && !renderedSound && !live?.context) {
     return text(
@@ -3705,6 +3729,12 @@ export function completedExportResult(
 
 /** An export, REPORTED. No widget: a read by id does not know the format, so it cannot draw the file. */
 /** `appUrl` and `shortId` are optional here: a wait that ended before any read knows only what the start returned. */
+/** What an export would cost on each place it can run (`getCost`): nothing ran and nothing was spent. */
+export function exportQuoteResult(quote: ExportQuote): CallToolResult {
+  const device = quote.device.blocked ? `cannot take it now (${quote.device.blocked.message})` : `free, about ${quote.device.estimatedSeconds} s`
+  return { ...text(`On the user's computer: ${device}.\nIn the cloud: ${quote.cloud.credits} credits, about ${quote.cloud.estimatedSeconds} s.\nNothing ran and nothing was charged.`), structuredContent: { ...quote } }
+}
+
 export function exportJobResult(job: Omit<ExportJob, 'appUrl' | 'shortId'> & { appUrl?: string | null; shortId?: string | null }): CallToolResult {
   const handle: JobHandle = { id: job.exportId, shortId: job.shortId, appUrl: job.appUrl, kind: 'export' }
   const name = jobName(handle)
@@ -3714,6 +3744,9 @@ export function exportJobResult(job: Omit<ExportJob, 'appUrl' | 'shortId'> & { a
   }
   if (job.status === 'failed') {
     return text(withCodeWarnings(`Export ${name} failed: ${job.errorMessage ?? 'unknown error'}.`, job.warnings), true)
+  }
+  if (job.status === 'canceled') {
+    return text(`Export ${name} was canceled${job.errorMessage ? `: ${job.errorMessage}` : '.'} It will not finish. Start a new export to try again.`, true)
   }
   const done = typeof job.progress === 'number' ? `${Math.round(job.progress * 100)}%` : null
   const where = [done, job.stage].filter(Boolean).join(', ')

@@ -7,7 +7,7 @@
  *        [--layout <frames|sheets>] [--sound] [--video] [--render-id <id>] [--page <n>] [--wait <seconds>]
  *        [--width <n>] [--region <x,y,w,h>] [--asset <id> | --media-url <url> | --content-id <id> [--slide <n>]]
  *        [--from-sec <n>] [--to-sec <n>] [--at-sec <list>] [--live] [--tracks <ids>] [--clips <ids>] [--save <path>]
- *        [--find <text> [--where]] [--picture] [--limit <n>] [--cursor <cursor>]
+ *        [--find <text> [--where]] [--picture] [--levels] [--limit <n>] [--cursor <cursor>]
  *
  * Returns the parts the view names: the live context (the most-recent-active session's surface + focus + selection,
  * plus the live participant set) for a view that renders nothing, a render, or a source. `--live` adds the live context
@@ -28,10 +28,11 @@
  */
 import { writeFileSync } from 'node:fs'
 import type { Command } from 'commander'
-import { optionFromContract, describePicturePart, describeProjectPicture, type CompositionRegion, type PicturePart, type ProjectPicturePart, type ViewDetector, type ViewResult, type ViewTrackInput } from '@contenthero/sdk'
+import { optionFromContract, describeLevels, describePicturePart, describeProjectPicture, type LevelsPart, type CompositionRegion, type PicturePart, type ProjectPicturePart, type ViewDetector, type ViewResult, type ViewTrackInput } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { emit, moreLine } from '../output.js'
 import { CliError, EXIT } from '../errors.js'
+import { toPlacement } from '../args.js'
 import {
   describeAudioMap,
   describeEvidenceSheet,
@@ -203,10 +204,16 @@ export function viewSummary(result: ViewResult, saved: { count: number; path: st
   const rendered = record(result.rendered)
   const renderedSound = record(result.renderedSound)
   const projectPicture = record(result.picture)
-  // A project window asked of its picture analysis: its numbers are the structured output.
-  if (projectPicture && !rendered && !renderedSound && !live) {
-    const part = projectPicture as unknown as ProjectPicturePart
-    return [...describeProjectPicture(part), 'Its numbers are in the structured output.', ...[moreLine(part.status === 'ready' ? part.nextCursor : null)].filter((l): l is string => l !== null)].join('\n')
+  const projectLevels = record(result.levels)
+  // A project window asked of its picture analysis or its levels: its numbers are the structured output.
+  if ((projectPicture || projectLevels) && !rendered && !renderedSound && !live) {
+    const part = projectPicture as unknown as ProjectPicturePart | null
+    return [
+      ...describeProjectPicture(part),
+      ...describeLevels(projectLevels as unknown as LevelsPart | null),
+      'Its numbers are in the structured output.',
+      ...[moreLine(part?.status === 'ready' ? part.nextCursor : null)].filter((l): l is string => l !== null),
+    ].join('\n')
   }
   // A comment thread: its text, what was drawn on its frames, then the render's own lines.
   const comment = record(result.comment)
@@ -255,12 +262,14 @@ export function registerView(program: Command): void {
     .option('--from-sec <n>', "start of a source's window, in its own seconds (omit to start at its beginning)", (v) => Number(v))
     .option('--to-sec <n>', "end of a source's window, in its own seconds (omit to run to its end)", (v) => Number(v))
     .option('--at-sec <list>', 'frames at exactly these seconds of a source, instead of spread across a window, separated by commas', parseSeconds)
+    .option('--placement <where>', optionFromContract('view', 'placement').description, toPlacement)
     .option('--live', 'also return what the user is looking at beside a render')
     .option('--tracks <ids>', "render only these tracks, every clip on them, picture and sound, on the timeline's own frame numbers; the project is untouched (separated by commas)", parseIds)
     .option('--clips <ids>', "render only these clips, picture and sound, on the timeline's own frame numbers; the project is untouched (separated by commas)", parseIds)
     .option('--find <text>', optionFromContract('view', 'find').description)
     .option('--where', optionFromContract('view', 'where').description)
     .option('--picture', optionFromContract('view', 'picture').description)
+    .option('--levels', optionFromContract('view', 'levels').description)
     .option('--detector <class>', `${optionFromContract('view', 'detector').description} One of: pointer, face.`)
     .option('--track <id-or-seed>', `${optionFromContract('view', 'track').description} Pass a candidate's id, or a seed as JSON: {"atSec":<seconds>,"box":{"x":..,"y":..,"w":..,"h":..}}.`, parseTrack)
     .option('--limit <n>', optionFromContract('view', 'limit').description, (v) => parseInt(v, 10))
@@ -282,6 +291,8 @@ export function registerView(program: Command): void {
       }
       // A view asked of its picture analysis renders nothing, so its window (--from-frame, --to-frame) implies no render.
       const asksPicture = opts.find != null || Boolean(opts.where) || Boolean(opts.picture) || opts.detector != null || opts.track != null
+      // So does a view asked of its levels, which reads --tracks and --clips as its scope rather than as a render's.
+      const asksLevels = Boolean(opts.levels)
       // A picture flag implies a render, unless it shapes a sound, a video or a clip, which are renders of their own.
       // A comment's frames come with it: its width and read-back flags shape them, and name no render of their own.
       const comment = opts.comment != null
@@ -289,9 +300,9 @@ export function registerView(program: Command): void {
         !comment && (Boolean(opts.render) ||
         (!sound && !video && !clip &&
           (opts.frame != null || (opts.slide != null && !post) || opts.slideIndex != null ||
-            (!asksPicture && (opts.fromFrame != null || opts.toFrame != null)) || opts.width != null || opts.region != null ||
+            (!asksPicture && !asksLevels && (opts.fromFrame != null || opts.toFrame != null)) || opts.width != null || opts.region != null ||
             opts.frames != null || opts.perSecond != null || opts.layout != null || opts.count != null ||
-            opts.tracks != null || opts.clips != null)))
+            (!asksLevels && (opts.tracks != null || opts.clips != null)))))
       if (opts.layout != null && opts.layout !== 'frames' && opts.layout !== 'sheets') {
         throw new CliError("--layout takes 'frames' or 'sheets'.", EXIT.USAGE)
       }
@@ -332,11 +343,13 @@ export function registerView(program: Command): void {
         toSec: opts.toSec as number | undefined,
         atSec: opts.atSec as number[] | undefined,
         live: Boolean(opts.live) || undefined,
+        placement: opts.placement as 'device' | 'cloud' | undefined,
         trackIds: opts.tracks as string[] | undefined,
         clipIds: opts.clips as string[] | undefined,
         find: opts.find as string | undefined,
         where: Boolean(opts.where) || undefined,
         picture: Boolean(opts.picture) || undefined,
+        levels: asksLevels || undefined,
         detector: opts.detector as ViewDetector | undefined,
         track: opts.track as ViewTrackInput | undefined,
         limit: opts.limit as number | undefined,

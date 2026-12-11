@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.3.51
+
+- `export` of pictures and `tier-list export` take `--placement` and `--get-cost`.
+- A render refused because the computer cannot take it now prints the cloud's cost, and the JSON error carries its `code`, `reason` and `cloud` quote.
+
+- `view` takes `--placement device|cloud`. A computer that cannot draw refuses the call at once with the reason and what the cloud would cost.
+
+- `export` takes `--placement device|cloud` and `--get-cost` (what the export would cost on the user's computer and in the cloud). A computer that cannot take the export fails at once with the reason and the cloud's cost.
+
 ## 0.3.50
 
 - `brandkit update --resolve-suggestions <json>` approves or rejects suggested changes; `--extract` refreshes every source.

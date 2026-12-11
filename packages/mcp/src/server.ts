@@ -29,6 +29,7 @@
  * medium, the model's registry operation decides the work, and a field the operation does not take is refused.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { CallToolResult, Implementation, ServerNotification, ServerRequest, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
@@ -89,7 +90,7 @@ import { observeClient, runToolCall } from './answer-capture.js'
 import { GENERATION_WIDGET_HTML, PACKAGE_VERSION } from './widget/generation.js'
 
 export { GENERATION_WIDGET_URI, MEDIA_HOST } from './widget-resource.js'
-import { GENERATION_WIDGET_URI, MEDIA_HOST, WIDGET_RESOURCE_META } from './widget-resource.js'
+import { GENERATION_WIDGET_URI, MEDIA_HOST, widgetResourceMeta } from './widget-resource.js'
 import {
   audioResult,
   avatarListResult,
@@ -159,6 +160,7 @@ import {
   inPlaceAudioResult,
   pendingResult,
   withCharge,
+  exportQuoteResult,
   pollAfterSecondsFor,
   type PendingShape,
   stageListResult,
@@ -560,6 +562,9 @@ export async function attachmentsFor(
   return out
 }
 
+/** The media gateway of the deployment answering the call in progress (`RegisterToolsOptions.mediaHost`). */
+const callMediaHost = new AsyncLocalStorage<string>()
+
 /**
  * True when an image URL is safe to fetch into an image block. SSRF allowlist:
  * our storage hosts plus the finite set of generation-provider CDNs that our
@@ -577,7 +582,7 @@ function isAllowedImageHost(url: string): boolean {
       // ⭐ THE MEDIA GATEWAY. Generated assets now address through it with a capability token rather than a
       // presigned R2 url, so without this every inline attachment would be silently dropped by the SSRF
       // allowlist and the agent would be back to a bare link.
-      u.host === 'media.contenthero.ai' ||
+      u.host === (callMediaHost.getStore() ?? MEDIA_HOST) ||
       u.host === 'cdn.contenthero.ai' ||
       u.host.endsWith('.supabase.co') ||
       u.host.endsWith('.fal.media') ||
@@ -1021,6 +1026,8 @@ export interface RegisterToolsOptions {
   getClient: GetClient
   /** How long a job-starting tool waits within one call, and how often it looks. Tests shorten it. */
   jobWait?: JobWait
+  /** The host this deployment serves users' files from, when it is not production's (`MEDIA_HOST`). */
+  mediaHost?: string
   /**
    * Whether the caller of a listing is staff. Given, a tool the contract marks for staff is listed only when this
    * answers true; left out, the caller is unknown and every tool is listed. Listing is a courtesy: the server
@@ -1060,6 +1067,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
   // formatting fault after the server answered still hands that answer over (`errorResult`).
   const getClient: GetClient = async (extra) => observeClient(await opts.getClient(extra))
   const jobWait = opts.jobWait ?? { waitMs: JOB_WAIT_MS, pollMs: JOB_POLL_MS }
+  const mediaHost = opts.mediaHost ?? MEDIA_HOST
+  const resourceMeta = widgetResourceMeta(mediaHost)
 
   /**
    * 🚨🚨 **EVERY TOOL'S INPUT IS STRICT. AN UNDECLARED PARAMETER IS A 400, NEVER A SILENT DROP.**
@@ -1138,9 +1147,9 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
   server.resource(
     'generation-any-version',
     new ResourceTemplate('ui://contenthero/generation-{version}.html', { list: undefined }),
-    { description: 'Any previously published generation widget, served as the current one.', mimeType: RESOURCE_MIME_TYPE, ...WIDGET_RESOURCE_META },
+    { description: 'Any previously published generation widget, served as the current one.', mimeType: RESOURCE_MIME_TYPE, ...resourceMeta },
     async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: GENERATION_WIDGET_HTML, ...WIDGET_RESOURCE_META }],
+      contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: GENERATION_WIDGET_HTML, ...resourceMeta }],
     }),
   )
 
@@ -1150,7 +1159,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     {
       description: 'Shows what a generation produced: every variation, playable and downloadable.',
       mimeType: RESOURCE_MIME_TYPE,
-      ...WIDGET_RESOURCE_META,
+      ...resourceMeta,
     },
     async () => {
       /**
@@ -1170,7 +1179,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       // content item and treats the `resources/list` entry as a FALLBACK, so a host that only consults the
       // read path would otherwise see no policy and apply the secure default of blocking everything.
       return {
-        contents: [{ uri: GENERATION_WIDGET_URI, mimeType: RESOURCE_MIME_TYPE, text, ...WIDGET_RESOURCE_META }],
+        contents: [{ uri: GENERATION_WIDGET_URI, mimeType: RESOURCE_MIME_TYPE, text, ...resourceMeta }],
       }
     },
   )
@@ -1203,13 +1212,15 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     const title = toolTitle(name)
     const annotations = toolAnnotations(name)
     const inCall = (...args: unknown[]) =>
-      runToolCall(async () => {
-        try {
-          return await (cb as (...a: unknown[]) => unknown)(...args)
-        } catch (err) {
-          return errorResult(err)
-        }
-      })
+      callMediaHost.run(mediaHost, () =>
+        runToolCall(async () => {
+          try {
+            return await (cb as (...a: unknown[]) => unknown)(...args)
+          } catch (err) {
+            return errorResult(err)
+          }
+        }),
+      )
     rawRegisterTool(name, { ...config, title, annotations, description: toolDescription(name, 'mcp'), inputSchema: contractInput(name) } as never, inCall as never)
     listed.push({ name, title, description: toolDescription(name, 'mcp'), inputSchema: toolInputSchema(name) as unknown as Tool['inputSchema'], annotations, _meta: config._meta })
   }
@@ -2949,8 +2960,10 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           find: args.find,
           where: args.where,
           picture: args.picture,
+          levels: args.levels,
           detector: args.detector,
           track: args.track,
+          placement: args.placement as NonNullable<Parameters<typeof client.view>[0]>['placement'],
           limit: args.limit,
           cursor: args.cursor,
         })
@@ -3001,10 +3014,14 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         const { projectId, ...input } = args
+        if (input.getCost) {
+          const { getCost: _asked, placement: _where, ...priced } = input
+          return exportQuoteResult(await client.getExportCost(projectId, priced))
+        }
         const job = await client.exportProjectAndWait(projectId, input, { timeoutMs: jobWait.waitMs })
         // ⚠️ The FORMAT is what makes an export renderable, and only this handler knows it: `get_export`
         // reads by exportId alone, so a later read legitimately reports rather than displays.
-        return completedExportResult(job, input.format ?? 'mp4')
+        return withCharge(completedExportResult(job, input.format ?? 'mp4'), job.charge)
       } catch (err) {
         if (err instanceof GenerationTimeoutError) {
           return exportJobResult({ exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' })
@@ -3034,7 +3051,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        return exportJobResult(await client.getExport(args.exportId))
+        const job = await client.getExport(args.exportId)
+        return withCharge(exportJobResult(job), job.charge)
       } catch (err) {
         return errorResult(err)
       }
@@ -3467,8 +3485,12 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         const { tierListId, ...input } = args
+        if (input.getCost) {
+          const { getCost: _asked, placement: _where, ...priced } = input
+          return exportQuoteResult(await client.getTierListExportCost(tierListId, priced))
+        }
         const job = await client.exportTierListAndWait(tierListId, input, { timeoutMs: jobWait.waitMs })
-        return completedExportResult(job, input.format ?? 'png')
+        return withCharge(completedExportResult(job, input.format ?? 'png'), job.charge)
       } catch (err) {
         if (err instanceof GenerationTimeoutError) {
           return exportJobResult({ exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' })
@@ -3567,16 +3589,23 @@ export const SERVER_INFO: Implementation = {
  * result instead. That would have cost the whole context window for a 587 KB logo (the 90th percentile of the
  * kits' PNG logos) and had to be retyped exactly into the file. The fix was one allowed host. This says so.
  */
-export const SERVER_INSTRUCTIONS =
-  `Links to the user's ContentHero files (images, video, audio, logos) are served from ${MEDIA_HOST}. ` +
-  'They need no sign-in and do not expire, so download a file directly when a task needs the file itself. ' +
-  'If a download is blocked, the environment you run in is not allowed to reach that host: tell the user to ' +
-  `add ${MEDIA_HOST} to their AI tool's allowed network domains, and do not work around it.`
+export function serverInstructions(mediaHost: string): string {
+  return (
+    `Links to the user's ContentHero files (images, video, audio, logos) are served from ${mediaHost}. ` +
+    'They need no sign-in and do not expire, so download a file directly when a task needs the file itself. ' +
+    'If a download is blocked, the environment you run in is not allowed to reach that host: tell the user to ' +
+    `add ${mediaHost} to their AI tool's allowed network domains, and do not work around it.`
+  )
+}
+
+export const SERVER_INSTRUCTIONS = serverInstructions(MEDIA_HOST)
 
 /** Build a stdio-style server bound to a single env-configured client. */
 export async function buildServer(options: BuildServerOptions = {}): Promise<McpServer> {
   const getClient = options.getClient ?? defaultGetClient
-  const server = new McpServer({ ...SERVER_INFO }, { instructions: SERVER_INSTRUCTIONS })
-  registerTools(server, { getClient: () => getClient(server.server.getClientVersion()?.name), jobWait: options.jobWait })
+  // A local server pointed at another deployment (`CONTENTHERO_BASE_URL`) is told where that one serves files from.
+  const mediaHost = process.env.CONTENTHERO_MEDIA_HOST || MEDIA_HOST
+  const server = new McpServer({ ...SERVER_INFO }, { instructions: serverInstructions(mediaHost) })
+  registerTools(server, { getClient: () => getClient(server.server.getClientVersion()?.name), jobWait: options.jobWait, mediaHost })
   return server
 }

@@ -41,6 +41,7 @@ import ByteDance from '@lobehub/icons/es/ByteDance/components/Mono'
 import Grok from '@lobehub/icons/es/Grok/components/Mono'
 import Ideogram from '@lobehub/icons/es/Ideogram/components/Mono'
 import AlibabaCloud from '@lobehub/icons/es/AlibabaCloud/components/Mono'
+import HappyHorse from '@lobehub/icons/es/HappyHorse/components/Mono'
 import { LAUREL_PATHS, LAUREL_VIEW_BOX } from '@contenthero-ai/brand-ui'
 
 type Glyph = ComponentType<{ size?: number | string }>
@@ -58,11 +59,11 @@ function Laurel({ size = 14 }: { size?: number | string }) {
 /**
  * Every `icon_key` the registry holds that this bundle can draw.
  *
- * ⚠️ FOUR KEYS ARE DELIBERATELY ABSENT: `infinity`, `gem` and `auphonic` are not brand marks lobehub
- * carries, and `auphonic` in particular is an SVG we authored that lives in the app repo. Copying it here
+ * ⚠️ FOUR KEYS ARE DELIBERATELY ABSENT: `infinity`, `gem`, `auphonic` and `happywan` are not brand marks
+ * lobehub carries, and `auphonic` and `happywan` in particular are SVGs that live in `packages/ui`. Copying it here
  * would make a second copy of a shape with no mechanism keeping the two in sync, which is the exact problem
  * `@contenthero-ai/brand-ui` was created to stop. It belongs in that package on the day a second surface
- * needs it, not before. Between them those keys cover 4 models of the 66 in the registry, and each still
+ * needs it, not before. Each of their models still
  * renders its name and brand color.
  */
 const GLYPHS: Record<string, Glyph> = {
@@ -82,6 +83,7 @@ const GLYPHS: Record<string, Glyph> = {
   grok: Grok,
   ideogram: Ideogram,
   'alibaba-cloud': AlibabaCloud,
+  happyhorse: HappyHorse,
   laurel: Laurel,
 }
 

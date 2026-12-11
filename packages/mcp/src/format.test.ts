@@ -985,3 +985,23 @@ test('an empty media search prints why it is empty when the server says', async 
   assert.match(out, /Why empty: Nothing is indexed yet\./)
   assert.doesNotMatch(body(mediaSearchResult({ results: [], nextCursor: null } as never)), /Why empty/)
 })
+
+test('list_media says a file with no link is only on the computer, and never prints an object as a link', async () => {
+  const { mediaListResult } = await import('./format.js')
+  const item = { mediaId: 'Loc12345', kind: 'video', source: 'uploads' }
+  const none = body(mediaListResult({ media: [{ ...item, url: null }], nextCursor: null } as never))
+  assert.match(none, /only on your computer/)
+  const object = body(mediaListResult({ media: [{ ...item, url: { kind: 'ref' } }], nextCursor: null } as never))
+  assert.doesNotMatch(object, /\[object Object\]/)
+  assert.match(object, /only on your computer/)
+  const linked = body(mediaListResult({ media: [{ ...item, url: 'https://a/1.mp4' }], nextCursor: null } as never))
+  assert.match(linked, /https:\/\/a\/1\.mp4/)
+  assert.doesNotMatch(linked, /only on your computer/)
+})
+
+test('a canceled export is reported as ended, never as still working', () => {
+  const res = exportJobResult({ exportId: 'exp-1', status: 'canceled', progress: 0, errorMessage: 'Canceled by the user.' })
+  const out = body(res)
+  assert.match(out, /was canceled: Canceled by the user\./)
+  assert.doesNotMatch(out, /Still working/)
+})

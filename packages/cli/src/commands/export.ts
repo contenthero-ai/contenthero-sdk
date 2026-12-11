@@ -13,13 +13,14 @@ import {
   withCodeWarnings,
   withExportLoudness,
   type ExportJob,
+  type ExportQuote,
   type ExportListResult,
   type Loudness,
 } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { emit, statusCommand, table, withMore } from '../output.js'
 import { CliError, EXIT } from '../errors.js'
-import { toInt, toLoudness, withPageFlags } from '../args.js'
+import { toInt, toLoudness, toPlacement, withPageFlags } from '../args.js'
 
 export function registerExport(program: Command): void {
   const exportCommand = program
@@ -32,6 +33,8 @@ export function registerExport(program: Command): void {
     .option('--frame <n>', 'editor still (png/jpg) only: timeline frame to render (default 0)', toInt)
     .option('--no-watermark', 'remove the watermark (plan-gated)')
     .option('--loudness <lufs|off>', "video and sound only: this export's loudness, a target in LUFS or off, in place of the project's own (default the project's)", toLoudness)
+    .option('--placement <where>', "video, sound, picture and document exports only: where it renders, device (the user's own computer, free, the default) or cloud (spends credits; name it only after the user agrees). A computer that cannot take it fails at once with the reason and the cloud's cost", toPlacement)
+    .option('--get-cost', 'video, sound, picture and document exports only: run nothing and print what the export would cost on the computer (free) and in the cloud (credits)')
     .option('--max-chars-per-line <n>', 'subtitles only: longest line, 20 to 80 characters (default 42)', toInt)
     .option('--max-lines-per-card <n>', 'subtitles only: lines per card, 1 to 4 (default 2)', toInt)
     .option('--show-speakers', 'subtitles only: name who speaks, when there is more than one speaker')
@@ -52,6 +55,12 @@ export function registerExport(program: Command): void {
         // commander sets opts.watermark=false when --no-watermark is passed; leave undefined otherwise.
         ...(opts.watermark === false ? { watermark: false } : {}),
         ...(opts.loudness !== undefined ? { loudness: opts.loudness as Loudness } : {}),
+        ...(opts.placement !== undefined ? { placement: opts.placement as 'device' | 'cloud' } : {}),
+      }
+      if (opts.get_cost || opts.getCost) {
+        const quote = await client.getExportCost(projectId, input)
+        emit(quote, ctx, () => exportQuoteHuman(quote))
+        return
       }
       let job: ExportJobView
       try {
@@ -125,13 +134,21 @@ export type ExportJobView = Omit<ExportJob, 'shortId' | 'appUrl'> & { shortId?: 
  * One export for a person, the same from `export` and `export get`: its id and link, then its file
  * and share page once finished, its progress and how to wait while it runs, or why it failed.
  */
+export function exportQuoteHuman(quote: ExportQuote): string {
+  const device = quote.device.blocked ? `cannot take it now (${quote.device.blocked.message})` : `free, about ${quote.device.estimatedSeconds} s`
+  return `On the user's computer: ${device}.\nIn the cloud: ${quote.cloud.credits} credits, about ${quote.cloud.estimatedSeconds} s.`
+}
+
 export function exportHuman(job: ExportJobView): string {
   const head = `Export ${job.shortId || job.exportId}${job.appUrl ? ` (${job.appUrl})` : ''}`
   if (job.status === 'completed') {
     const share = describeExportShareLink(job.shareUrl)
     return withCodeWarnings(withExportLoudness(`${head} completed: ${job.outputUrl}${share ? `\n${share}` : ''}`, job.loudness), job.warnings)
   }
-  if (job.status === 'failed') return withCodeWarnings(`${head} failed: ${job.errorMessage ?? 'unknown error'}`, job.warnings)
+  if (job.status === 'failed') {
+    const cloud = job.blocked?.cloud ? ` In the cloud it would cost ${job.blocked.cloud.credits} credits, about ${job.blocked.cloud.estimatedSeconds} s. Ask the user, then export again with --placement cloud.` : ''
+    return withCodeWarnings(`${head} failed: ${job.errorMessage ?? 'unknown error'}${cloud}`, job.warnings)
+  }
   const progress = typeof job.progress === 'number' ? ` (${Math.round(job.progress * 100)}%${job.stage ? `, ${job.stage}` : ''})` : ''
   const wait = statusCommand([{ id: job.exportId, shortId: job.shortId, kind: 'export' }])
   return withCodeWarnings(`${head} is ${job.status}${progress}. Wait: ${wait}`, job.warnings)

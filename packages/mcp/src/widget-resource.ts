@@ -16,8 +16,9 @@ import { GENERATION_WIDGET_HTML, PACKAGE_VERSION } from './widget/generation.js'
  * the query string, so a link needs no header and no sign-in. Public-class files come from it too for an agent
  * (the token names the public store), so a sandbox that reaches only listed hosts needs this one line.
  *
- * ⚠️ The app holds the same fact as `AGENT_MEDIA_HOST` (`lib/media/agent-media-url.ts`), derived from its gateway
- * config; `__tests__/media/agent-media-host-is-published.test.ts` there fails if they differ.
+ * This is production's, which the stdio server serves. A deployment on another gateway passes its own
+ * (`registerTools`' `mediaHost`): the hosted route hands over `AGENT_MEDIA_HOST` (`lib/media/agent-media-url.ts`), and
+ * `__tests__/media/agent-media-host-is-published.test.ts` there fails if production's differs from this.
  */
 export const MEDIA_HOST = 'media.contenthero.ai'
 
@@ -44,7 +45,7 @@ const PUBLIC_CDN_HOST = 'cdn.contenthero.ai'
  *
  * What the frame may PAINT. Named once so the ChatGPT mirror below is derived rather than retyped.
  */
-const WIDGET_RESOURCE_DOMAINS = [MEDIA_HOST, PUBLIC_CDN_HOST].map((host) => `https://${host}`)
+const widgetResourceDomains = (mediaHost: string) => [mediaHost, PUBLIC_CDN_HOST].map((host) => `https://${host}`)
 
 /**
  * What the frame may READ.
@@ -59,7 +60,7 @@ const WIDGET_RESOURCE_DOMAINS = [MEDIA_HOST, PUBLIC_CDN_HOST].map((host) => `htt
  * different questions (may the frame paint this, may the frame read this) and a future answer to one is not
  * automatically the answer to the other.
  */
-const WIDGET_CONNECT_DOMAINS = [MEDIA_HOST, PUBLIC_CDN_HOST].map((host) => `https://${host}`)
+const widgetConnectDomains = (mediaHost: string) => [mediaHost, PUBLIC_CDN_HOST].map((host) => `https://${host}`)
 
 /**
  * The widget resource's metadata, spread onto both the `resources/list` entry and the `resources/read` content.
@@ -72,30 +73,37 @@ const WIDGET_CONNECT_DOMAINS = [MEDIA_HOST, PUBLIC_CDN_HOST].map((host) => `http
  * shows one frame everywhere is the host's: every host is asked for its border, under both names, and `.wrap`
  * in `widget/src/main.tsx` draws no border, radius or surface of its own.
  */
-export const WIDGET_RESOURCE_META = {
-  _meta: {
-    ui: {
-      csp: {
-        resourceDomains: WIDGET_RESOURCE_DOMAINS,
-        connectDomains: WIDGET_CONNECT_DOMAINS,
+export function widgetResourceMeta(mediaHost: string) {
+  const resourceDomains = widgetResourceDomains(mediaHost)
+  const connectDomains = widgetConnectDomains(mediaHost)
+  return {
+    _meta: {
+      ui: {
+        csp: {
+          resourceDomains,
+          connectDomains,
+        },
+        prefersBorder: true,
       },
-      prefersBorder: true,
+      /**
+       * ⭐⭐ **THE SAME VALUES UNDER CHATGPT'S NAMES.** OpenAI's reference calls this "legacy CSP metadata" and it
+       * is still what their host reads, so a widget that mounts there without it renders a frame full of broken
+       * images: precisely the failure we already diagnosed in Claude when `resourceDomains` was missing.
+       *
+       * ⛔ **DERIVED FROM THE ARRAYS ABOVE.** What must never happen is a hand-typed copy: adding a domain for
+       * Claude and forgetting it for ChatGPT is a bug that only one of you can see.
+       */
+      'openai/widgetCSP': {
+        resource_domains: resourceDomains,
+        connect_domains: connectDomains,
+      },
+      'openai/widgetPrefersBorder': true,
     },
-    /**
-     * ⭐⭐ **THE SAME VALUES UNDER CHATGPT'S NAMES.** OpenAI's reference calls this "legacy CSP metadata" and it
-     * is still what their host reads, so a widget that mounts there without it renders a frame full of broken
-     * images: precisely the failure we already diagnosed in Claude when `resourceDomains` was missing.
-     *
-     * ⛔ **DERIVED FROM THE ARRAYS ABOVE.** What must never happen is a hand-typed copy: adding a domain for
-     * Claude and forgetting it for ChatGPT is a bug that only one of you can see.
-     */
-    'openai/widgetCSP': {
-      resource_domains: WIDGET_RESOURCE_DOMAINS,
-      connect_domains: WIDGET_CONNECT_DOMAINS,
-    },
-    'openai/widgetPrefersBorder': true,
-  },
-} as const
+  } as const
+}
+
+/** The metadata for production's host, which the widget's name is digested from. */
+export const WIDGET_RESOURCE_META = widgetResourceMeta(MEDIA_HOST)
 
 /**
  * The generation widget's identifier.
@@ -115,6 +123,8 @@ export const WIDGET_RESOURCE_META = {
  *
  * ⚠️ It also collided ACROSS SERVERS while it was fixed: a published ContentHero and a local build connected at
  * once advertised one string for two widgets. Different bytes now mean different names.
+ * The digest is taken over production's media host: a deployment on another host serves its own policy under the
+ * same name.
  *
  * Every name ever minted keeps resolving (`generation-any-version` in `server.ts`), because a transcript stores
  * the uri it saw.

@@ -27,9 +27,9 @@ import {
 } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { EXIT } from '../errors.js'
-import { exportHuman, type ExportJobView } from './export.js'
+import { exportHuman, exportQuoteHuman, type ExportJobView } from './export.js'
 import { emit, table, keyValues, withMore, clip } from '../output.js'
-import { toCoverPosition, toInt, toJson, withPageFlags, withSortFlags } from '../args.js'
+import { toCoverPosition, toInt, toJson, toPlacement, withPageFlags, withSortFlags } from '../args.js'
 
 /** A flag's words, read from the agent contract's input of the tool it mirrors. */
 const opt = (tool: ContractToolName, path: string): string => optionFromContract(tool, path).description
@@ -170,6 +170,8 @@ export function registerTierList(program: Command): void {
     .option('--destination <where>', opt('export_tier_list', 'destination'))
     .option('--posts <ids>', `${opt('export_tier_list', 'postIds')} Comma separated.`)
     .option('--drive-account <id>', opt('export_tier_list', 'driveAccountId'))
+    .option('--placement <where>', opt('export_tier_list', 'placement'), toPlacement)
+    .option('--get-cost', 'run nothing and print what the pictures would cost on the computer (free) and in the cloud (credits)')
     .option('--wait', 'poll until the export finishes and print the links')
     .option('--timeout <ms>', 'max wait when --wait (default 600000)', toInt)
     .action(async (id: string, opts: Record<string, unknown>, command: Command) => {
@@ -185,6 +187,13 @@ export function registerTierList(program: Command): void {
         ...(opts.destination !== undefined ? { destination: opts.destination as StartTierListExportInput['destination'] } : {}),
         ...(opts.posts !== undefined ? { postIds: list(opts.posts) } : {}),
         ...(opts.driveAccount !== undefined ? { driveAccountId: opts.driveAccount as string } : {}),
+        ...(opts.placement !== undefined ? { placement: opts.placement as 'device' | 'cloud' } : {}),
+      }
+      if (opts.getCost) {
+        const { placement: _where, ...priced } = input
+        const quote = await client.getTierListExportCost(id, priced)
+        emit(quote, ctx, () => exportQuoteHuman(quote))
+        return
       }
       let job: ExportJobView
       try {
