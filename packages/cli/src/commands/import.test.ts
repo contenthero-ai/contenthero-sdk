@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { importedHuman } from './import.js'
+import { importedHuman, localImportCostHuman, localImportStartedHuman } from './import.js'
 
 /**
  * What `contenthero import` PRINTS for a url when it created nothing.
@@ -52,4 +52,18 @@ test('a duplicate with no role recorded still states the absent id', () => {
   assert.match(out, /an existing file/)
   assert.match(out, /Output id.*none/)
   assert.doesNotMatch(out, /Output id:\s*$/m)
+})
+
+test('a local add names its computer and the command that follows it by kind', () => {
+  const out = localImportStartedHuman({ jobId: '7d1f2c3a-9b4e-4c5d-8e6f-1a2b3c4d5e6f', kind: 'add', status: 'processing', computer: 'Studio' })
+  assert.match(out, /Computer.*Studio/)
+  assert.match(out, /contenthero status 7d1f2c3a-9b4e-4c5d-8e6f-1a2b3c4d5e6f --kind add/)
+})
+
+test('a local add priced first says what it would take and that nothing was added', () => {
+  const out = localImportCostHuman({ getCost: true, creditsEstimate: 0, computer: 'Studio', fits: true, fileCount: 3, totalBytes: 1_500_000_000, storageBytes: 20_000_000 })
+  assert.match(out, /Files.*3/)
+  assert.match(out, /1\.5 GB/)
+  assert.match(out, /about 20\.0 MB/)
+  assert.match(out, /Nothing was added/)
 })

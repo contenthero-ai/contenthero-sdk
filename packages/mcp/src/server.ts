@@ -130,6 +130,8 @@ import {
   importedMediaResult,
   importPendingResult,
   importCostResult,
+  localImportCostResult,
+  localImportResult,
   contentVideoResult,
   uploadedMediaBatchResult,
   type UploadedMediaOutcome,
@@ -341,19 +343,23 @@ async function submitAndReturn(
 const JOB_WAIT_MS = 40_000
 const JOB_POLL_MS = 4_000
 
-/** What one `import` call brings in: library media from a url, or a new canvas project. */
+/** What one `import` call brings in: library media from a url or from the user's computer, or a new canvas project. */
 export type ImportSource =
   | { kind: 'url'; url: string }
+  | { kind: 'local'; localPath?: string; localRef?: string; computer?: string }
   | { kind: 'project'; source: { type: 'pptx'; fileUrl: string } | { type: 'canva'; designId: string } }
 
-const IMPORT_SOURCES = ['url', 'pptxUrl', 'canvaDesignId'] as const
+const IMPORT_SOURCES = ['url', 'localPath', 'localRef', 'pptxUrl', 'canvaDesignId'] as const
 
 /**
- * The one source an `import` call names, or why the call cannot run: exactly one of url, pptxUrl and canvaDesignId,
+ * The one source an `import` call names, or why the call cannot run: exactly one of url, localPath, localRef, pptxUrl and canvaDesignId,
  * and each companion input only beside the source it belongs to, so nothing passed is silently ignored.
  */
 export function importSourceOf(args: {
   url?: string
+  localPath?: string
+  localRef?: string
+  computer?: string
   pptxUrl?: string
   canvaDesignId?: string
   contentType?: string
@@ -362,16 +368,19 @@ export function importSourceOf(args: {
   cardId?: string
 }): ImportSource | string {
   const named = IMPORT_SOURCES.filter((k) => typeof args[k] === 'string' && (args[k] as string).trim() !== '')
-  if (named.length === 0) return 'import needs exactly one source: url, pptxUrl or canvaDesignId.'
+  if (named.length === 0) return 'import needs exactly one source: url, localPath, localRef, pptxUrl or canvaDesignId.'
   if (named.length > 1) return `import takes exactly one source per call; got ${named.join(' and ')}.`
   const isProject = named[0] === 'pptxUrl' || named[0] === 'canvaDesignId'
   if (named[0] !== 'url' && (args.contentType !== undefined || args.fileName !== undefined)) {
     return 'contentType and fileName go with url only.'
   }
+  if (named[0] !== 'localPath' && named[0] !== 'localRef' && args.computer !== undefined) return 'computer goes with localPath or localRef only.'
   if (!isProject && (args.title !== undefined || args.cardId !== undefined)) {
     return 'title and cardId go with pptxUrl or canvaDesignId only.'
   }
   if (named[0] === 'url') return { kind: 'url', url: (args.url as string).trim() }
+  if (named[0] === 'localPath') return { kind: 'local', localPath: (args.localPath as string).trim(), computer: args.computer?.trim() || undefined }
+  if (named[0] === 'localRef') return { kind: 'local', localRef: (args.localRef as string).trim(), computer: args.computer?.trim() || undefined }
   if (named[0] === 'pptxUrl') return { kind: 'project', source: { type: 'pptx', fileUrl: (args.pptxUrl as string).trim() } }
   return { kind: 'project', source: { type: 'canva', designId: (args.canvaDesignId as string).trim() } }
 }
@@ -1777,6 +1786,9 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
             origin: args.origin,
             favorited: args.favorited,
             archived: args.archived,
+            folder: args.folder,
+            path: args.path,
+            computer: args.computer,
             sort: args.sort,
             order: args.order,
             limit: args.limit,
@@ -2057,6 +2069,15 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         if (source.kind === 'project') {
           if (args.getCost) return importCostResult({ creditsEstimate: 0 }, 'project')
           return projectCreatedResult(await client.importProject({ source: source.source, title: args.title, cardId: args.cardId }), args.cardId)
+        }
+
+        if (source.kind === 'local') {
+          const input = { ...(source.localPath !== undefined ? { localPath: source.localPath } : {}), ...(source.localRef !== undefined ? { localRef: source.localRef } : {}), computer: source.computer }
+          if (args.getCost) return localImportCostResult(await client.estimateLocalImport(input))
+          // The user's computer does the adding; wait for it within this call, then answer with where it is.
+          const { jobId } = await client.startLocalImport(input)
+          const [status] = await client.waitForStatus([{ id: jobId, kind: 'add' }], { timeoutMs: jobWait.waitMs, pollIntervalMs: jobWait.pollMs })
+          return localImportResult(status!)
         }
 
         if (args.getCost) return importCostResult(await client.estimateImportCost(source.url), 'url')

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.4.61
+
+- `listMedia` with `source: 'computer'` takes `path`: a folder on the user's computer by path (`~` is the home folder). The app asks the person the first time; a folder they allow can be browsed further with its refs.
+- `import` takes `localPath` (and `computer`): a file or folder inside a folder the user approved in the desktop app is added from their computer.
 - Removed project ducking: `ProjectSettings.ducking`, `UpdateProjectInput.ducking`, the `Ducking`, `DuckingChange` and `DuckingParams` types and `describeDucking`. A project no longer lowers sound under speech; levels are set with clip volume and volume keyframes. `updateProject` with `ducking` is refused. Breaking for typed consumers; this ships as a patch release.
 
 ## 0.4.60

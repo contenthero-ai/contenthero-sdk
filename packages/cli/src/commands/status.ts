@@ -1,6 +1,6 @@
 /**
  * `contenthero status <ids...>` - where any background job is: a generation or an edit's output, an export, a brand
- * kit read, an avatar, a content analysis, a transcript. Named after the MCP's get_status. Blocks until the jobs
+ * kit read, an avatar, a content analysis, a transcript, an add of files from your computer. Named after the MCP's get_status. Blocks until the jobs
  * finish unless `--no-wait`. An id alone names its job; `--kind` is for a full UUID, a transcript (its id is the
  * media or post it belongs to), or an id the server says is ambiguous.
  *
@@ -34,6 +34,12 @@ export function statusHuman(s: JobStatusResult): string {
   if (s.reason) pairs.push(['Reason', s.reason])
   if (s.progress !== null && s.progress !== undefined) pairs.push(['Progress', `${Math.round(s.progress * 100)}%`])
   for (const step of s.steps ?? []) pairs.push([`Step ${step.name}`, step.reason ? `${step.state} (${step.reason})` : step.state])
+  if (s.kind === 'add' && s.detail) {
+    pairs.push(['Added', s.detail.added])
+    if (s.detail.alreadyAdded) pairs.push(['Already in the library', s.detail.alreadyAdded])
+    if (s.detail.failed) pairs.push(['Could not be added', s.detail.failed])
+    if (s.detail.media.length) pairs.push(['Media ids', s.detail.media.map((m) => m.mediaId).join(' ')])
+  }
   // A post's analysis or scenes also says where it stands in the queue (an older server omits it).
   const wait = s.kind === 'content' || s.kind === 'scenes' ? describeJobWait(waitOf(s.detail)) : null
   if (wait) pairs.push(['Wait', wait])

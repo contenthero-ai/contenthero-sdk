@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.52
+
+- `media list --source computer` takes `--path <path>`: a folder on your computer by path (`~` is your home folder). The app asks you the first time; a folder you allow can be browsed further with its refs.
+- `import` takes `localPath` (and `computer`): a file or folder inside a folder the user approved in the desktop app is added from their computer.
 ## 0.3.51
 
 - `export` of pictures and `tier-list export` take `--placement` and `--get-cost`.

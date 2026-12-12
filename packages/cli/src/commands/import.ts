@@ -5,6 +5,8 @@
  *   import <url> [--content-type <mime>] [--name <name>]      a file (free) or a video page on a supported site (spends)
  *                                                            into the library
  *   import --pptx <url> | --canva <id> [--title] [--card]    a deck into a new canvas project (free)
+ *   import --local-path <path> [--computer <name>]           a file or folder on your computer, added while it stays
+ *                                                            there, through the ContentHero app (free)
  *
  * Exactly one source per run. `--cost` prints what it would spend and runs nothing. A tracked post's video is not an
  * import: `content analyze --kind video` downloads it for analysis.
@@ -16,11 +18,14 @@ import {
   type CostEstimate,
   type ImportStarted,
   type ImportedMedia,
+  type LocalImportEstimate,
+  type LocalImportStarted,
   type ProjectDetail,
 } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { DEFAULT_TIMEOUT_SEC } from '../generation.js'
 import { costRows, emit, keyValues, linkRow, displayId, statusCommand } from '../output.js'
+import { statusHuman } from './status.js'
 import { CliError, EXIT } from '../errors.js'
 import { toInt } from '../args.js'
 
@@ -95,6 +100,29 @@ function importCostHuman(subject: 'url' | 'project'): (e: CostEstimate) => strin
   }
 }
 
+/** An add the computer has been asked for, with the command that follows it. */
+export function localImportStartedHuman(m: LocalImportStarted): string {
+  return keyValues([
+    ['Job id', m.jobId],
+    ['Computer', m.computer],
+    ['Status', m.status],
+    ['Next', statusCommand([{ id: m.jobId, kind: m.kind }])],
+  ])
+}
+
+/** What adding a path would take, as the computer counted it. */
+export function localImportCostHuman(e: LocalImportEstimate): string {
+  const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`)
+  return keyValues([
+    ['Computer', e.computer],
+    ['Files', e.fileCount],
+    ['Size on the computer', size(e.totalBytes)],
+    ['Storage to add them', `about ${size(e.storageBytes)}`],
+    ['Fits', e.fits ? 'yes' : `no${e.reason ? `. ${e.reason}` : ''}`],
+    ['Cost', '0 credits. Nothing was added.'],
+  ])
+}
+
 function projectImportedHuman(p: ProjectDetail, cardId: string | undefined): string {
   return `Imported ${p.type} project ${p.id} "${p.title}" (${p.orientation}), revision ${p.revision}` + (cardId ? `, linked to card ${cardId}` : '')
 }
@@ -103,9 +131,12 @@ export function registerImport(program: Command): void {
   program
     .command('import')
     .description(
-      'Bring something into your own library or a new project: a url (a file, free, or a video page on a supported site, which spends) into the library, or a deck into a new canvas project (--pptx, --canva). See --cost. A tracked post\'s video is content analyze --kind video',
+      'Bring something into your own library or a new project: a url (a file, free, or a video page on a supported site, which spends) or a file or folder on your computer (--local-path) into the library, or a deck into a new canvas project (--pptx, --canva). See --cost. A tracked post\'s video is content analyze --kind video',
     )
     .argument('[url]', 'a public https address: a file, or a video page on a supported site')
+    .option('--local-path <path>', 'a file or folder on your computer, the ContentHero app asks you before it opens a new folder; it stays on the computer')
+    .option('--local-ref <ref>', "a file or folder from 'media list --source computer', by its ref: added like --local-path")
+    .option('--computer <name>', 'with --local-path or --local-ref: which computer, when more than one has the app open')
     .option('--pptx <url>', 'a PowerPoint or Google Slides file address: imported into a new canvas project')
     .option('--canva <id>', "a Canva design id: imported into a new canvas project through the account's Canva connection")
     .option('--content-type <mime>', 'with a url: MIME type override (else taken from the response)')
@@ -113,20 +144,25 @@ export function registerImport(program: Command): void {
     .option('--title <text>', 'with --pptx or --canva: the new project\'s title')
     .option('--card <id>', 'with --pptx or --canva: link the new project to this card in the same call (also needs planner:write)')
     .option('--cost', 'show what the import would spend instead of importing (nothing runs, nothing is charged)')
-    .option('--no-wait', 'return at once instead of waiting for a url import')
+    .option('--no-wait', 'return at once instead of waiting for a url, --local-path or --local-ref import')
     .option('--timeout <seconds>', 'how long to wait before handing back', toInt, DEFAULT_TIMEOUT_SEC)
     .action(async (url: string | undefined, opts: Record<string, unknown>, command: Command) => {
       const sources = [
         ['a url', url],
+        ['--local-path', opts.localPath],
+        ['--local-ref', opts.localRef],
         ['--pptx', opts.pptx],
         ['--canva', opts.canva],
       ].filter(([, v]) => typeof v === 'string' && v !== '') as Array<[string, string]>
-      if (sources.length === 0) throw new CliError('import needs exactly one source: a url, --pptx or --canva.', EXIT.USAGE)
+      if (sources.length === 0) throw new CliError('import needs exactly one source: a url, --local-path, --local-ref, --pptx or --canva.', EXIT.USAGE)
       if (sources.length > 1) throw new CliError(`import takes exactly one source per run; got ${sources.map(([n]) => n).join(' and ')}.`, EXIT.USAGE)
       const isUrl = url !== undefined && url !== ''
       const isProject = Boolean(opts.pptx || opts.canva)
       if (!isUrl && (opts.contentType !== undefined || opts.name !== undefined)) {
         throw new CliError('--content-type and --name go with a url only.', EXIT.USAGE)
+      }
+      if (opts.computer !== undefined && !opts.localPath && !opts.localRef) {
+        throw new CliError('--computer goes with --local-path or --local-ref only.', EXIT.USAGE)
       }
       if (!isProject && (opts.title !== undefined || opts.card !== undefined)) {
         throw new CliError('--title and --card go with --pptx or --canva only.', EXIT.USAGE)
@@ -145,6 +181,24 @@ export function registerImport(program: Command): void {
         const cardId = opts.card as string | undefined
         const p = await client.importProject({ source, title: opts.title as string | undefined, cardId })
         emit(p, ctx, (d: ProjectDetail) => projectImportedHuman(d, cardId))
+        return
+      }
+
+      if (opts.localPath || opts.localRef) {
+        const local = { localPath: opts.localPath as string | undefined, localRef: opts.localRef as string | undefined, computer: opts.computer as string | undefined }
+        if (opts.cost) {
+          emit(await client.estimateLocalImport(local), ctx, localImportCostHuman)
+          return
+        }
+        const started = await client.startLocalImport(local)
+        if (opts.wait === false) {
+          emit(started, ctx, localImportStartedHuman)
+          return
+        }
+        const [status] = await client.waitForStatus([{ id: started.jobId, kind: 'add' }], { timeoutMs })
+        emit(status!, ctx, statusHuman)
+        if (status!.state === 'failed' || status!.state === 'unanswered') process.exitCode = EXIT.GENERAL
+        else if (status!.state !== 'settled') process.exitCode = EXIT.TIMEOUT
         return
       }
 

@@ -95,6 +95,8 @@ import type {
   SignedUploadPart,
   ListedUploadPart,
   ImportedMedia,
+  LocalImportDetail,
+  LocalImportEstimate,
   UploadedMedia,
   ModelInfo,
   PlatformSummary,
@@ -972,6 +974,7 @@ export function jobStatusRow(status: JobStatusResult): string {
   if (status.steps?.length) {
     parts.push(`steps: ${status.steps.map((st) => `${st.name} ${st.state}${st.reason ? ` (${st.reason})` : ''}`).join(', ')}`)
   }
+  if (status.kind === 'add' && status.detail) parts.push(describeAdded(status.detail))
   // A post's analysis or scenes also says where it stands in the queue (an older server omits it).
   if (status.kind === 'content' || status.kind === 'scenes') {
     const wait = describeJobWait(status.detail.status === 'running' ? status.detail.wait : undefined)
@@ -1346,8 +1349,24 @@ function stockRow(m: MediaListResult['media'][number]): string {
   return `${parts.join(' | ')}${listingLink(m)}`
 }
 
+/**
+ * A page of one folder level on the user's computer: name, size, modified date and the ref that opens a folder (`folder`)
+ * or adds the entry (`localRef`). Names are the user's, so they are clipped like any listing text.
+ */
+function computerListResult(page: MediaListResult): CallToolResult {
+  const items = page.computerItems ?? []
+  if (!items.length) return text('Nothing here. A folder with no media files and no subfolders lists empty.')
+  const rows = items.map((e) => {
+    const what = e.kind === 'folder' ? 'folder' : (e.mediaKind ?? 'file')
+    const size = e.sizeBytes != null ? ` | ${describeFileSize(e.sizeBytes)}` : ''
+    return `- [${what}] ${clipped(e.name, LISTING_TEXT_MAX)}${size} | modified ${e.modifiedAt} | ref ${e.ref}`
+  })
+  return text(lines([`${items.length} item(s):`, ...rows, moreLine(page.nextCursor)]))
+}
+
 /** A page of media files (the library's, or the stock catalog's), one row per item, in the order asked for. */
 export function mediaListResult(page: MediaListResult): CallToolResult {
+  if (page.computerItems) return computerListResult(page)
   const items = page.media
   if (!items.length) return text('No media found.')
   const rows = items.map((m) => {
@@ -1951,6 +1970,36 @@ export function importedMediaResult(r: ImportedMedia): CallToolResult {
 export function importPendingResult(job: { outputId: string; shortId?: string | null; appUrl?: string | null }): CallToolResult {
   const handle: JobHandle = { id: job.outputId, shortId: job.shortId, appUrl: job.appUrl, kind: 'output' }
   return text(`Import ${jobName(handle)} is still running. Wait for it with ${statusCallFor([handle])}.`)
+}
+
+/** What an add from the user's computer brought into the library: the counts, and the media ids. */
+function describeAdded(detail: LocalImportDetail): string {
+  const counts = [`added ${detail.added}`]
+  if (detail.alreadyAdded) counts.push(`already in the library ${detail.alreadyAdded}`)
+  if (detail.failed) counts.push(`could not be added ${detail.failed}`)
+  const ids = detail.media.map((m) => m.mediaId)
+  return `${counts.join(', ')}${ids.length ? ` | mediaIds: ${ids.join(', ')}` : ''}`
+}
+
+/** import's answer for localPath: what was added, why it failed, or how to follow it while the computer works. */
+export function localImportResult(status: JobStatusResult): CallToolResult {
+  if (status.state === 'unanswered') return text(jobStatusRow(status), true)
+  if (status.state === 'failed') return text(status.reason ?? 'The files could not be added.', true)
+  if (status.state === 'settled') {
+    const detail = status.kind === 'add' && status.detail ? describeAdded(status.detail) : 'done'
+    return text(`Added from the computer: ${detail}. The files stay on the computer. Reference them by media id.`)
+  }
+  const handle: JobHandle = { id: status.id, kind: 'add' }
+  return text(`The computer is still adding the files (job ${status.id}). Wait for it with ${statusCallFor([handle])}.`)
+}
+
+/** import's price check for localPath: what the computer counted. Nothing was added and nothing was charged. */
+export function localImportCostResult(est: LocalImportEstimate): CallToolResult {
+  const files = `${est.fileCount} file${est.fileCount === 1 ? '' : 's'}`
+  const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`)
+  const answer = `${est.computer}: ${files}, ${size(est.totalBytes)} on the computer, about ${size(est.storageBytes)} of storage to add them.`
+  const fits = est.fits ? 'It fits.' : `It does not fit${est.reason ? `: ${est.reason}` : '.'}`
+  return text(`${answer} ${fits} Adding costs 0 credits. Nothing was added.`)
 }
 
 /** What an import would spend, by what it brings in. Nothing ran and nothing was charged. */

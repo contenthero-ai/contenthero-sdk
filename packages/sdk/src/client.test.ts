@@ -1038,6 +1038,15 @@ test('listMedia forwards source=uploads to the query', async () => {
   assert.equal(calls[0]?.init?.method, 'GET')
 })
 
+test('listMedia forwards a computer path, and a folder ref the way it always did', async () => {
+  const { fetch, calls } = stubFetch([{ status: 200, body: { media: [], computerItems: [] } }, { status: 200, body: { media: [], computerItems: [] } }])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  await client.listMedia({ source: 'computer', path: '~/Movies/My Footage' })
+  assert.equal(calls[0]?.url, 'https://example.test/api/v1/media?source=computer&path=%7E%2FMovies%2FMy+Footage')
+  await client.listMedia({ source: 'computer', folder: 'ref-1' })
+  assert.equal(calls[1]?.url, 'https://example.test/api/v1/media?source=computer&folder=ref-1')
+})
+
 test('listMedia omits source when defaulting to creations', async () => {
   const { fetch, calls } = stubFetch([{ status: 200, body: { media: [] } }])
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })

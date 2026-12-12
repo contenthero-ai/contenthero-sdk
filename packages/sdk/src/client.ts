@@ -133,6 +133,9 @@ import type {
   UploadOptions,
   UploadPartsListing,
   ImportInput,
+  LocalImportEstimate,
+  LocalImportInput,
+  LocalImportStarted,
   ImportedMedia,
   ImportStarted,
   UploadedMedia,
@@ -1039,6 +1042,9 @@ export class ContentHero {
     if (options.origin) q.set('origin', options.origin)
     if (options.favorited) q.set('favorited', 'true')
     if (options.archived) q.set('archived', 'true')
+    if (options.folder) q.set('folder', options.folder)
+    if (options.path) q.set('path', options.path)
+    if (options.computer) q.set('computer', options.computer)
     setSort(q, options)
     setPage(q, options)
     if (options.smallCopies) q.set('smallCopies', 'true')
@@ -1283,6 +1289,21 @@ export class ContentHero {
   /** Start an import and return at once; follow it with `waitForGeneration` or `getStatus`. See `import`. */
   async startImport(input: ImportInput): Promise<ImportStarted> {
     return this.request<ImportStarted>('POST', '/api/v1/media/imports', input)
+  }
+
+  /**
+   * Add a file or folder on the user's computer to the library while it stays there. The ContentHero app on that
+   * computer does the adding, only from folders the user allowed in it, so the app must be open. Answers at once; wait
+   * for it with `waitForStatus` (kind `'add'`). A refusal (no app open, a folder not allowed) is thrown with the
+   * server's own words.
+   */
+  async startLocalImport(input: LocalImportInput): Promise<LocalImportStarted> {
+    return this.request<LocalImportStarted>('POST', '/api/v1/media/imports', input)
+  }
+
+  /** How many files and how much storage adding a path would take, asked of the computer itself. Adds nothing. */
+  async estimateLocalImport(input: LocalImportInput): Promise<LocalImportEstimate> {
+    return this.request<LocalImportEstimate>('POST', '/api/v1/media/imports', { ...input, getCost: true })
   }
 
   /**

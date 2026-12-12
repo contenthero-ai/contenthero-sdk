@@ -4245,7 +4245,7 @@ test('import takes no contentId: a tracked post\'s video is analyze_content kind
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
   const imp = tools.find((t) => t.name === 'import')
-  assert.deepEqual(Object.keys(imp.inputSchema.properties).sort(), ['canvaDesignId', 'cardId', 'contentType', 'fileName', 'getCost', 'pptxUrl', 'title', 'url'])
+  assert.deepEqual(Object.keys(imp.inputSchema.properties).sort(), ['canvaDesignId', 'cardId', 'computer', 'contentType', 'fileName', 'getCost', 'localPath', 'pptxUrl', 'title', 'url'])
   assert.match(imp.description, /analyze_content with kind video/)
   const analyze = tools.find((t) => t.name === 'analyze_content')
   assert.deepEqual(analyze.inputSchema.properties.kind.enum, ['breakdown', 'scenes', 'video'])
@@ -4261,6 +4261,42 @@ test('import getCost prices a url through the SDK, and a project as free without
   const deck = await mcp.callTool({ name: 'import', arguments: { pptxUrl: 'https://x/d.pptx', getCost: true } })
   assert.match(deck.content[0].text, /canvas project costs 0 credits/)
   assert.deepEqual(asked, ['https://x/a.png'])
+})
+
+test('import of a localPath asks the computer, waits within the call, and names what was added', async () => {
+  const seen = []
+  const mcp = await connect(fakeClient({
+    startLocalImport: async (input) => (seen.push(input), { jobId: 'job-1', kind: 'add', status: 'processing', computer: 'Studio' }),
+    waitForStatus: async (targets) => (seen.push(targets), [{ kind: 'add', id: 'job-1', state: 'settled', reason: null, appUrl: null, progress: null, detail: { added: 2, alreadyAdded: 0, failed: 1, media: [{ mediaId: 'Med00001', assetId: 'a1' }] } }]),
+  }))
+  const res = await mcp.callTool({ name: 'import', arguments: { localPath: '/Volumes/Drive/Footage', computer: 'Studio' } })
+  assert.ok(!res.isError)
+  assert.deepEqual(seen, [{ localPath: '/Volumes/Drive/Footage', computer: 'Studio' }, [{ id: 'job-1', kind: 'add' }]])
+  assert.match(res.content[0].text, /added 2, could not be added 1 \| mediaIds: Med00001/)
+})
+
+test('import of a localPath still running names the job to wait on; a failed one gives the computer\'s reason', async () => {
+  const answer = (state, reason) => fakeClient({
+    startLocalImport: async () => ({ jobId: 'job-2', kind: 'add', status: 'processing', computer: 'Studio' }),
+    waitForStatus: async () => [{ kind: 'add', id: 'job-2', state, reason, appUrl: null, progress: null, detail: null }],
+  })
+  const running = await (await connect(answer('processing', null))).callTool({ name: 'import', arguments: { localPath: '/f' } })
+  assert.ok(!running.isError)
+  assert.match(running.content[0].text, /get_status/)
+  assert.match(running.content[0].text, /job-2/)
+  const failed = await (await connect(answer('failed', 'That folder is not approved.'))).callTool({ name: 'import', arguments: { localPath: '/f' } })
+  assert.ok(failed.isError)
+  assert.equal(failed.content[0].text, 'That folder is not approved.')
+})
+
+test('import getCost of a localPath answers the computer\'s count and adds nothing', async () => {
+  const mcp = await connect(fakeClient({
+    estimateLocalImport: async () => ({ getCost: true, creditsEstimate: 0, computer: 'Studio', fits: false, fileCount: 4, totalBytes: 2_500_000_000, storageBytes: 40_000_000, reason: 'Not enough storage.' }),
+    startLocalImport: async () => { throw new Error('must not start') },
+  }))
+  const res = await mcp.callTool({ name: 'import', arguments: { localPath: '/f', getCost: true } })
+  assert.ok(!res.isError)
+  assert.match(res.content[0].text, /Studio: 4 files, 2\.5 GB .*about 40\.0 MB.*does not fit: Not enough storage\..*Nothing was added/)
 })
 
 test('analyze_content kind video asks again while its copy downloads, then names where it stands and its cut list', async () => {
@@ -6046,7 +6082,7 @@ test('list_media reads stock: collection and query are inputs, the wording is th
   assert.deepEqual(props.collection?.enum, [...MEDIA_STOCK_COLLECTIONS])
   assert.equal(props.collection?.description, "Stock only, and required with it. Which part of the stock catalog to read: 'photos', 'videos', 'gifs', 'stickers' or 'sounds'.")
   assert.equal(props.query?.description, "Stock only. Describe what to find. Omit it to read the collection's featured items.")
-  assert.equal(props.source?.description, "Which media to read: 'all' (the default, every file the account keeps), 'creations' (studio generations), 'uploads' (files the user uploaded), 'exports' (renders of their projects), or 'stock' (the stock catalog, which is not part of 'all').")
+  assert.equal(props.source?.description, "Which media to read: 'all' (the default, every file the account keeps), 'creations' (studio generations), 'uploads' (files the user uploaded), 'exports' (renders of their projects), 'stock' (the stock catalog, which is not part of 'all'), or 'computer' (the user's own computer through the ContentHero app: the folders they shared, or a folder you name by path; not part of 'all').")
   assert.match(tool?.description ?? '', /^List media you can place\. With no `source`, or a library source, it reads the account's own files/)
   assert.match(tool?.description ?? '', /only an absent `nextCursor` means there are no more\.$/)
   const res = await mcp.callTool({ name: 'list_media', arguments: { source: 'stock', collection: 'photos', query: 'red car' } })
@@ -6057,6 +6093,19 @@ test('list_media reads stock: collection and query are inputs, the wording is th
   const search = tools.find((t) => t.name === 'search_media')
   assert.match(search?.description ?? '', /uploads, stock they have used, and brand assets/)
   assert.match(search?.description ?? '', /To browse stock they have not used, call list_media with source stock\./)
+})
+
+test('list_media takes a computer path, forwards it, and says what path and folder mean', async () => {
+  let seen
+  const mcp = await connect(fakeClient({ listMedia: async (o) => ((seen = o), { media: [], computerItems: [], nextCursor: null }) }))
+  const { tools } = await mcp.listTools()
+  const tool = tools.find((t) => t.name === 'list_media')
+  const props = (tool?.inputSchema as { properties: Record<string, { description?: string }> }).properties
+  assert.match(props.path?.description ?? '', /^Computer only\. A folder on the user's computer, named by its path/)
+  assert.match(props.path?.description ?? '', /There is no search across the disk: name the folder\. Never with folder\.$/)
+  assert.match(props.folder?.description ?? '', /Never with path\.$/)
+  await mcp.callTool({ name: 'list_media', arguments: { source: 'computer', path: '~/Movies' } })
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), { source: 'computer', path: '~/Movies' })
 })
 
 test('list_media takes a stock orientation: the enum, the proposed wording, and it is forwarded', async () => {

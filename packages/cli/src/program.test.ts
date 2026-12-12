@@ -58,7 +58,7 @@ test('status is one top-level command over ids, with wait folded into a flag and
   const cmd = buildProgram().commands.find((c) => c.name() === 'status')!
   assert.deepEqual(cmd.commands, [], 'status runs on its own')
   assert.ok(cmd.options.some((o) => o.long === '--no-wait'))
-  assert.deepEqual(cmd.options.find((o) => o.long === '--kind')?.argChoices, ['output', 'export', 'brand_kit', 'avatar', 'content', 'scenes', 'transcript'])
+  assert.deepEqual(cmd.options.find((o) => o.long === '--kind')?.argChoices, ['output', 'export', 'brand_kit', 'avatar', 'content', 'scenes', 'transcript', 'add'])
   assert.equal(cmd.registeredArguments[0]?.variadic, true)
 })
 
@@ -178,6 +178,7 @@ test('media and brand-kit list expose the favorite/archived filters', () => {
   const mediaFlags = mediaList.options.map((o) => o.long)
   assert.ok(mediaFlags.includes('--favorite') && mediaFlags.includes('--archived'))
   assert.ok(mediaFlags.includes('--source'), 'media list exposes --source')
+  assert.ok(mediaFlags.includes('--folder') && mediaFlags.includes('--path'), 'media list exposes --folder and --path for the computer')
 
   const mediaGet = program.commands
     .find((c) => c.name() === 'media')!

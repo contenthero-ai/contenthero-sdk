@@ -224,6 +224,7 @@ export type StyleLibrarySort = SortFieldOf<'styleLibraries'>
 export type TierListSort = SortFieldOf<'tierLists'>
 export type CommentSort = SortFieldOf<'comments'>
 export type ContentSort = SortFieldOf<'content'>
+/** A media listing sorts the library by its own fields, and a computer listing by the ones the contract adds for it. */
 export type MediaSort = SortFieldOf<'media'>
 
 // ---------------------------------------------------------------------------
@@ -1069,6 +1070,15 @@ export interface TranscriptJobDetail {
   mediaId: string
 }
 
+/** What an `add` job added, once `settled`; null before, and when it failed. */
+export interface LocalImportDetail {
+  added: number
+  alreadyAdded: number
+  failed: number
+  /** The files now in the library, each by the media id every tool takes. */
+  media: Array<{ mediaId: string; assetId: string }>
+}
+
 /** The fields every job status has; `detail` is the kind's own resource body. */
 interface JobStatusOf<K extends JobKind, D> {
   kind: K
@@ -1097,6 +1107,7 @@ export type JobStatus =
   | JobStatusOf<'content', ContentAnalysis>
   | JobStatusOf<'scenes', ContentScenes>
   | JobStatusOf<'transcript', TranscriptJobDetail>
+  | JobStatusOf<'add', LocalImportDetail | null>
 
 /**
  * An id a status read could not answer for, in that id's place: it names nothing in the caller's account, names
@@ -2352,6 +2363,12 @@ export interface ListMediaOptions extends PageOptions, SortOptions<MediaSort> {
   favorited?: boolean
   /** When true, only archived files. */
   archived?: boolean
+  /** Computer only: the `ref` of a listed folder, to read what is inside it. With neither `folder` nor `path`, the folders the user shared with agents are listed. */
+  folder?: string
+  /** Computer only: a folder on the computer by path (`~` is the home folder), read after the app asks its person when nothing they allowed covers it. Never with `folder`. */
+  path?: string
+  /** Computer only: the computer's name, needed when more than one has the ContentHero app open. */
+  computer?: string
   /** Give each image its `smallUrl`: the smallest copy the library keeps, for drawing it small. */
   smallCopies?: boolean
 }
@@ -2359,6 +2376,19 @@ export interface ListMediaOptions extends PageOptions, SortOptions<MediaSort> {
 /** Result of `listMedia`: a page of the library's files, in the order asked for. */
 export interface MediaListResult extends Paged {
   media: MediaSummary[]
+  /** Source `computer` only: the entries of one folder level (`media` is then empty). */
+  computerItems?: ComputerListItem[]
+}
+
+/** One entry of a computer listing: a folder or a file the user shared with agents. Its `ref` opens a folder (`folder`) or adds the entry (`localRef`). */
+export interface ComputerListItem {
+  name: string
+  kind: 'folder' | 'file'
+  mediaKind?: 'image' | 'video' | 'audio'
+  sizeBytes?: number
+  /** ISO 8601, UTC. */
+  modifiedAt: string
+  ref: string
 }
 
 /** Media kinds that semantic library search can return / filter by. */
@@ -2653,6 +2683,38 @@ export interface ImportInput {
   url: string
   contentType?: string
   fileName?: string
+}
+
+/** A file or folder on the user's computer, added to the library while it stays on that computer. */
+export interface LocalImportInput {
+  /** A path, from a folder the user allowed in the app. Exactly one of this and `localRef`. */
+  localPath?: string
+  /** The `ref` of an entry `listMedia` gave with source `computer`. Exactly one of this and `localPath`. */
+  localRef?: string
+  /** The computer's name, needed when more than one has the ContentHero app open. */
+  computer?: string
+}
+
+/** An add the user's computer has been asked for. Follow it with `getStatus` or `waitForStatus`, kind `'add'`. */
+export interface LocalImportStarted {
+  jobId: string
+  kind: 'add'
+  status: 'processing'
+  computer: string
+}
+
+/** What adding a path would take, answered by the computer itself. Nothing is added. */
+export interface LocalImportEstimate {
+  getCost: true
+  creditsEstimate: number
+  computer: string
+  fits: boolean
+  fileCount: number
+  totalBytes: number
+  /** About how much storage the add would use. */
+  storageBytes: number
+  /** Why it would not fit, when `fits` is false. */
+  reason?: string
 }
 
 /**

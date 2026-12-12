@@ -1435,7 +1435,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Check any background job: generations and edits, exports, brand kit reads, avatars, a post's analysis or scenes, and transcripts. Pass the ids the calls that started them returned; an id alone names its job. Each id answers on its own line, so one that names no job of yours says why and the others still answer. Pass kind only for a full UUID, for scenes or a transcript (the id is the post or media it belongs to), or when the answer says an id is ambiguous. BY DEFAULT THIS BLOCKS until the jobs finish, up to ~40s per call, because that is almost always what you want after starting one; a job still running comes back with where it is and a poll_after_seconds hint, so call again. Pass wait:false for an instant snapshot with no blocking. A finished generation answers with its final URLs. A job is over only when its status is settled or failed. Processing and applying mean it is still running; keep reading the same id. An export the user's computer could not take or finish ends failed with blocked: the reason and what the cloud would cost, so you can ask the user and then export again naming the cloud. For a post's analysis or scenes, queued means no worker has the job yet, and detail.wait says how many jobs are ahead (approximate), what a deferred job is waiting for, and a typical time when the kind has finished jobs on record; processing means a worker has it."
+        "mcp": "Check any background job: generations and edits, exports, brand kit reads, avatars, a post's analysis or scenes, transcripts, and adds of files from the user's computer. Pass the ids the calls that started them returned; an id alone names its job. Each id answers on its own line, so one that names no job of yours says why and the others still answer. Pass kind only for a full UUID, for scenes or a transcript (the id is the post or media it belongs to), or when the answer says an id is ambiguous. BY DEFAULT THIS BLOCKS until the jobs finish, up to ~40s per call, because that is almost always what you want after starting one; a job still running comes back with where it is and a poll_after_seconds hint, so call again. Pass wait:false for an instant snapshot with no blocking. A finished generation answers with its final URLs. A job is over only when its status is settled or failed. Processing and applying mean it is still running; keep reading the same id. An export the user's computer could not take or finish ends failed with blocked: the reason and what the cloud would cost, so you can ask the user and then export again naming the cloud. For a post's analysis or scenes, queued means no worker has the job yet, and detail.wait says how many jobs are ahead (approximate), what a deferred job is waiting for, and a typical time when the kind has finished jobs on record; processing means a worker has it."
       },
       "effect": "read",
       "group": "generate",
@@ -1460,7 +1460,8 @@
               "avatar",
               "content",
               "scenes",
-              "transcript"
+              "transcript",
+              "add"
             ],
             "type": "string"
           },
@@ -1547,7 +1548,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List media you can place. With no `source`, or a library source, it reads the account's own files: every file, or one part of the library, each item naming the part it is in. With `source` stock it reads the stock catalog instead: licensed photos, videos, GIFs, stickers and built-in sounds that are not the account's files until used. A stock read names one `collection` and may take a `query`; it comes back in the catalog's own order and does not take the library's filters or sort. Every item shows its media id, its name and its resolved URL. Place an item by its media id. Call get_media to SEE an item (image blocks), or view to see a clip's frames. A stock page can hold fewer items than asked, and repeating a read can return different items; only an absent `nextCursor` means there are no more."
+        "mcp": "List media you can place. With no `source`, or a library source, it reads the account's own files: every file, or one part of the library, each item naming the part it is in. With `source` stock it reads the stock catalog instead: licensed photos, videos, GIFs, stickers and built-in sounds that are not the account's files until used. A stock read names one `collection` and may take a `query`; it comes back in the catalog's own order and does not take the library's filters or sort. Every item shows its media id, its name and its resolved URL. Place an item by its media id. Call get_media to SEE an item (image blocks), or view to see a clip's frames. With `source` computer it reads the user's own computer through the ContentHero app, one folder level per page, by name, size and modified date, newest first unless sorted otherwise, under `computerItems` instead of `media`. With neither `folder` nor `path` it lists the folders the user shared. Pass `path` to name a folder on the computer (the home folder may be written as ~), or `folder` with an item's `ref` to open a folder the listing gave; pass a file's or folder's `ref` to import as `localRef` to add it. The first time you name a folder the user has not allowed, the app asks them, and the read waits for the answer; a folder allowed once or always can be browsed further with its refs. A computer reads nothing the user did not allow, and nothing searches the whole disk. A stock page can hold fewer items than asked, and repeating a read can return different items; only an absent `nextCursor` means there are no more."
       },
       "effect": "read",
       "group": "media",
@@ -1574,6 +1575,11 @@
             ],
             "type": "string"
           },
+          "computer": {
+            "description": "Computer only: the name of the computer, needed when more than one has the app open.",
+            "minLength": 1,
+            "type": "string"
+          },
           "contentType": {
             "description": "Only these media types.",
             "items": {
@@ -1595,6 +1601,11 @@
           "favorited": {
             "description": "Only favorited files.",
             "type": "boolean"
+          },
+          "folder": {
+            "description": "Computer only. The ref of a listed folder, to read what is inside it. With neither folder nor path, the folders the user shared are listed. A ref is good for a day and only on the computer that gave it. Never with path.",
+            "minLength": 1,
+            "type": "string"
           },
           "limit": {
             "description": "How many to return.",
@@ -1628,6 +1639,11 @@
             ],
             "type": "string"
           },
+          "path": {
+            "description": "Computer only. A folder on the user's computer, named by its path, to read what is inside it; the home folder may be written as ~. The app asks the person the first time an agent names a folder they have not allowed: they may allow it once, always, or decline, and a folder they allowed can be browsed further by the refs it returns. There is no search across the disk: name the folder. Never with folder.",
+            "minLength": 1,
+            "type": "string"
+          },
           "query": {
             "description": "Stock only. Describe what to find. Omit it to read the collection's featured items.",
             "type": "string"
@@ -1641,18 +1657,21 @@
             "enum": [
               "createdAt",
               "fileName",
-              "sizeBytes"
+              "sizeBytes",
+              "modifiedAt",
+              "name"
             ],
             "type": "string"
           },
           "source": {
-            "description": "Which media to read: 'all' (the default, every file the account keeps), 'creations' (studio generations), 'uploads' (files the user uploaded), 'exports' (renders of their projects), or 'stock' (the stock catalog, which is not part of 'all').",
+            "description": "Which media to read: 'all' (the default, every file the account keeps), 'creations' (studio generations), 'uploads' (files the user uploaded), 'exports' (renders of their projects), 'stock' (the stock catalog, which is not part of 'all'), or 'computer' (the user's own computer through the ContentHero app: the folders they shared, or a folder you name by path; not part of 'all').",
             "enum": [
               "all",
               "creations",
               "uploads",
               "exports",
-              "stock"
+              "stock",
+              "computer"
             ],
             "type": "string"
           }
@@ -1909,7 +1928,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Bring something into your own library or a new project. Pass exactly one source, and what comes back follows it. url: a file address (an image, video or audio file) becomes a file of your own in the library, as an upload does, free; a video page address on a supported site becomes one too, and spends credits: the most its download may cost is held and it is charged for what arrived. An imported file is named by fileName, or else by the name its source gives the file, and is renamed, described and filed into folders like any upload. pptxUrl (a PowerPoint or Google Slides file) or canvaDesignId (a Canva design, through the account's Canva connection) becomes a new canvas project with editable layers, free; cardId links it to its card in the same call. Pass getCost to see what an import would spend first: nothing runs and nothing is charged. Imported media is referenced by its outputId in generate_* and on a card via update_card. A media import still running at the end of the call returns pending: wait for it with get_status, which answers with the imported file's own media id. A tracked post's video is not imported: analyze_content with kind video downloads it for analysis. Scopes: library:write for a url, editor:write for a project (and planner:write with cardId)."
+        "mcp": "Bring something into your own library or a new project. Pass exactly one source, and what comes back follows it. localPath (a file or folder on the user's computer) adds images, video and audio to the library while the files stay on that computer, through the ContentHero app, free; the app asks the person before it opens a folder they have not allowed yet, and a path they decline is refused. The app must be open, and computer names which computer when more than one is open. url: a file address (an image, video or audio file) becomes a file of your own in the library, as an upload does, free; a video page address on a supported site becomes one too, and spends credits: the most its download may cost is held and it is charged for what arrived. An imported file is named by fileName, or else by the name its source gives the file, and is renamed, described and filed into folders like any upload. pptxUrl (a PowerPoint or Google Slides file) or canvaDesignId (a Canva design, through the account's Canva connection) becomes a new canvas project with editable layers, free; cardId links it to its card in the same call. Pass getCost to see what an import would spend first, and for localPath how many files and how much storage it would use: nothing is added and nothing is charged. Imported media is referenced by its outputId in generate_* and on a card via update_card. A media import still running at the end of the call returns pending: wait for it with get_status, which answers with the imported file's own media id (for localPath, kind add, with the media ids and counts). A tracked post's video is not imported: analyze_content with kind video downloads it for analysis. Scopes: library:write for a url or localPath, editor:write for a project (and planner:write with cardId)."
       },
       "effect": "create",
       "group": "media",
@@ -1924,6 +1943,11 @@
             "description": "With pptxUrl or canvaDesignId: the card this project is for. The new project is linked to it in the same call (it shows among the card's assets), so the card opens the edit from the moment it exists. Also needs the planner:write scope.",
             "type": "string"
           },
+          "computer": {
+            "description": "With localPath or localRef: the name of the computer, needed when more than one has the app open.",
+            "minLength": 1,
+            "type": "string"
+          },
           "contentType": {
             "description": "With url: a MIME override (else taken from the response).",
             "type": "string"
@@ -1933,8 +1957,13 @@
             "type": "string"
           },
           "getCost": {
-            "description": "Return what this import would spend instead of importing (nothing runs, nothing is charged). 0 for a file address or a project.",
+            "description": "Return what this import would spend instead of importing (nothing runs, nothing is charged). 0 for a file address, a project or a path on the computer. With localPath or localRef it also answers how many files and how much storage the add would use.",
             "type": "boolean"
+          },
+          "localPath": {
+            "description": "A file or folder on the user's computer, added to the library while the file stays on the computer, through the ContentHero app. The app asks the person before it opens a folder they have not allowed yet; a path they decline is refused. The app must be open.",
+            "minLength": 1,
+            "type": "string"
           },
           "pptxUrl": {
             "description": "A PowerPoint or Google Slides file address: imported into a new canvas project.",
@@ -10891,7 +10920,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "af8990bf9d79d4b2dbdcad4a6f2ded21dcb5305adc5d9c652d1bdc35e3a651a1",
+  "version": "245d3d28f9d875c155e5b6f6b5bab35b26393032602b8d6685f02d3a2b81f3e3",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",
@@ -11027,7 +11056,8 @@
       "avatar",
       "content",
       "scenes",
-      "transcript"
+      "transcript",
+      "add"
     ],
     "KLING_ELEMENT_CATEGORIES": [
       "auto",
@@ -11070,7 +11100,8 @@
       "creations",
       "uploads",
       "exports",
-      "stock"
+      "stock",
+      "computer"
     ],
     "MEDIA_LIST_TYPES": [
       "image",
@@ -11082,7 +11113,9 @@
     "MEDIA_SORTS": [
       "createdAt",
       "fileName",
-      "sizeBytes"
+      "sizeBytes",
+      "modifiedAt",
+      "name"
     ],
     "PICTURE_DETECTORS": [
       "pointer",

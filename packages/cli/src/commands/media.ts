@@ -61,7 +61,10 @@ export function registerMedia(program: Command): void {
     media
       .command('list')
       .description("List media you can place: the account's files (every file, or one part of the library), or with --source stock the stock catalog, which comes back in its own order and does not take the library's filters or sort")
-      .option('--source <source>', `which media to read: ${MEDIA_LIST_SOURCES.join(', ')} (default all; stock is the stock catalog, not part of all)`)
+      .option('--source <source>', `which media to read: ${MEDIA_LIST_SOURCES.join(', ')} (default all; stock is the stock catalog and computer the folders shared with agents on your computer, neither part of all)`)
+      .option('--folder <ref>', "computer only: the ref of a listed folder, to read what is inside it; with neither --folder nor --path, the folders you shared are listed")
+      .option('--path <path>', "computer only: a folder on your computer by path (~ is your home folder); the app asks you the first time it is not one you allowed. Not with --folder")
+      .option('--computer <name>', 'computer only: which computer, when more than one has the app open')
       .option('--collection <collection>', "Stock only, and required with it. Which part of the stock catalog to read: 'photos', 'videos', 'gifs', 'stickers' or 'sounds'.")
       .option('--query <query>', "Stock only. Describe what to find. Omit it to read the collection's featured items.")
       .option('--orientation <orientation>', "Stock photos and videos only. Narrow the results to one shape: 'landscape', 'portrait' or 'square'. Omit it to read every shape.")
@@ -115,10 +118,23 @@ export function registerMedia(program: Command): void {
         archived: opts.archived ? true : undefined,
         limit: opts.limit as number | undefined,
         cursor: opts.cursor as string | undefined,
+        folder: opts.folder as string | undefined,
+        path: opts.path as string | undefined,
+        computer: opts.computer as string | undefined,
         smallCopies: opts.smallCopies ? true : undefined,
       })
       // One row per file, each named by its own media id.
       emit(page, ctx, (p: MediaListResult) => {
+        // A computer page names what the user shared: name, size and date, and the ref that opens or adds each entry.
+        if (p.computerItems) {
+          return withMore(
+            table(
+              ['KIND', 'NAME', 'SIZE', 'MODIFIED', 'REF'],
+              p.computerItems.map((e) => [e.kind === 'folder' ? 'folder' : (e.mediaKind ?? 'file'), clip(e.name, 48), e.sizeBytes != null ? describeFileSize(e.sizeBytes) : '', e.modifiedAt, e.ref]),
+            ),
+            p.nextCursor,
+          )
+        }
         // A stock page shows what the item is and who it is credited to; the library's columns do not apply to it.
         if (p.media.length && p.media.every((m) => m.source === 'stock')) {
           return withMore(

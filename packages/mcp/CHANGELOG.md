@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.4.64
+
+- `list_media` with `source` computer takes `path`: a folder on the user's computer by path (`~` is the home folder). The app asks the person the first time; a folder they allow can be browsed further with its refs.
+- `import` takes `localPath` (and `computer`): a file or folder inside a folder the user approved in the desktop app is added from their computer.
 ## 0.4.63
 
 - The model widget shows HappyHorse with its own mark.
