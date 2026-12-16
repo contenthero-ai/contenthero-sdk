@@ -6,7 +6,7 @@
  *                       separation, reference sheets (a model's operation decides; submits and returns, a reference sheet waits)
  *   generate_video    - every video model: generation, lip sync, upscaling, background removal (submits and returns)
  *   generate_audio    - synchronous (ElevenLabs), no polling
- *   transcribe        - speech-to-text: an audio URL, a public video page, or a tracked post's downloaded video, word by word
+ *   transcribe        - speech-to-text: an audio URL, or the captions of a public video page or a tracked post (word-timed on request)
  *   list_avatars / get_avatar - the account's avatars (base look + default voice)
  *   list_voices  / get_voice  - the account's saved voices
  *   list_brand_kits / get_brand_kit - the account's brand kits (full brand context)
@@ -72,6 +72,7 @@ import {
   toolInputSchema,
   toolTitle,
   toolAudience,
+  type AppId,
   type ContractToolName,
   type ToolInput,
 } from '@contenthero/sdk'
@@ -147,8 +148,10 @@ import {
   styleLibraryListResult,
   commentListResult,
   commentWrittenResult,
-  tierListListResult,
-  tierListResult,
+  appIndexResult,
+  appItemListResult,
+  appItemResult,
+  appSchemaResult,
   styleLibraryResult,
   styleLibraryWrittenResult,
   templateResult,
@@ -1432,6 +1435,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           return errorResult(new Error('Pass exactly one source: audioUrl for an audio file, videoUrl for a public video page, or contentId for a tracked post.'))
         }
         if (!contentId && args.slide !== undefined) return errorResult(new Error("slide picks a carousel post's video: name the post with contentId."))
+        if (!contentId && args.wordTimed !== undefined) return errorResult(new Error("wordTimed times a tracked post's video word by word: name the post with contentId."))
         if (!audioUrl && (args.languageCode !== undefined || args.diarize !== undefined)) {
           return errorResult(new Error("languageCode and diarize apply to an audio file; a post's or a video page's language is detected from its speech."))
         }
@@ -1441,7 +1445,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           return linkTranscriptResult(await client.transcribe({ videoUrl }))
         }
         if (contentId) {
-          const post = { contentId, ...(args.slide !== undefined ? { slide: args.slide } : {}) }
+          const post = { contentId, ...(args.slide !== undefined ? { slide: args.slide } : {}), ...(args.wordTimed ? { wordTimed: true } : {}) }
           if (args.getCost) return transcribeCostResult(await client.estimateTranscribeCost(post))
           return transcriptResult(await client.transcribe(post))
         }
@@ -2152,8 +2156,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         if (args.jsonSchema && args.kind !== 'timeline' && args.kind !== 'layer') {
           return errorResult(new Error(`kind '${args.kind}' takes no jsonSchema; it belongs to kinds 'timeline' and 'layer'.`))
         }
-        if (args.name !== undefined && args.kind !== 'effect' && args.kind !== 'timeline' && args.kind !== 'layer') {
-          return errorResult(new Error(`kind '${args.kind}' takes no name; it belongs to kinds 'effect', 'timeline' and 'layer'.`))
+        if (args.name !== undefined && args.kind !== 'effect' && args.kind !== 'timeline' && args.kind !== 'layer' && args.kind !== 'app') {
+          return errorResult(new Error(`kind '${args.kind}' takes no name; it belongs to kinds 'effect', 'timeline', 'layer' and 'app'.`))
         }
         if (args.detail !== undefined && args.kind !== 'timeline' && args.kind !== 'layer') {
           return errorResult(new Error(`kind '${args.kind}' takes no detail; it belongs to kinds 'timeline' and 'layer'.`))
@@ -2185,6 +2189,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
             return codeGuideResult(await client.getCodeGuide())
           case 'effect':
             return args.name ? effectResult(await client.getEffect(args.name)) : effectListResult(await client.listEffects())
+          case 'app':
+            return args.name ? appSchemaResult(await client.getAppSchema(args.name as AppId)) : appIndexResult(await client.listApps())
         }
       } catch (err) {
         return errorResult(err)
@@ -3034,15 +3040,31 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        const { projectId, ...input } = args
-        if (input.getCost) {
-          const { getCost: _asked, placement: _where, ...priced } = input
+        const { projectId, app, itemId, ...input } = args
+        // Exactly one subject: a project, or an item of an app.
+        if ((projectId === undefined) === (app === undefined || itemId === undefined) || (projectId !== undefined && (app !== undefined || itemId !== undefined))) {
+          return errorResult(new Error('Name exactly one of projectId, or app and itemId.'))
+        }
+        if (projectId === undefined) {
+          const item = { app: app!, itemId: itemId! }
+          if (input.getCost) {
+            const { getCost: _asked, placement: _where, ...priced } = input
+            return exportQuoteResult(await client.getAppItemExportCost(item.app, item.itemId, priced))
+          }
+          const job = await client.exportAppItemAndWait(item.app, item.itemId, input, { timeoutMs: jobWait.waitMs })
+          return withCharge(completedExportResult(job, input.format ?? 'png'), job.charge)
+        }
+        const { parts, folderId, destination, postIds, driveAccountId, ...project } = input
+        const itemOnly = Object.entries({ parts, folderId, destination, postIds, driveAccountId }).filter(([, v]) => v !== undefined).map(([k]) => k)
+        if (itemOnly.length) return errorResult(new Error(`${itemOnly.join(', ')} apply to app item exports only.`))
+        if (project.getCost) {
+          const { getCost: _asked, placement: _where, ...priced } = project
           return exportQuoteResult(await client.getExportCost(projectId, priced))
         }
-        const job = await client.exportProjectAndWait(projectId, input, { timeoutMs: jobWait.waitMs })
+        const job = await client.exportProjectAndWait(projectId, project, { timeoutMs: jobWait.waitMs })
         // ⚠️ The FORMAT is what makes an export renderable, and only this handler knows it: `get_export`
         // reads by exportId alone, so a later read legitimately reports rather than displays.
-        return withCharge(completedExportResult(job, input.format ?? 'mp4'), job.charge)
+        return withCharge(completedExportResult(job, project.format ?? 'mp4'), job.charge)
       } catch (err) {
         if (err instanceof GenerationTimeoutError) {
           return exportJobResult({ exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' })
@@ -3456,75 +3478,62 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
   )
 
   // ===========================================================================
-  // Tier lists (a staff-only feature while it is built)
+  // Apps (tier lists, blind tests): four generic tools, `app` naming the app
   // ===========================================================================
 
-  tool('list_tier_lists', async (args, extra) => {
+  tool('list_app_items', async (args, extra) => {
     try {
       const client = await getClient(extra)
-      return tierListListResult(await client.listTierLists(args))
+      const { app, filters, ...query } = args
+      return appItemListResult(app, await client.listAppItems(app, { ...query, filters: filters as never }))
     } catch (err) {
       return errorResult(err)
     }
   })
 
-  tool('get_tier_list', async (args, extra) => {
+  tool('get_app_item', async (args, extra) => {
     try {
       const client = await getClient(extra)
-      const { tierListId, ...options } = args
-      return tierListResult(null, await client.getTierList(tierListId, options))
+      return appItemResult(args.app, null, await client.getAppItem(args.app, args.itemId, args.options as never))
     } catch (err) {
       return errorResult(err)
     }
   })
 
-  tool('create_tier_list', async (args, extra) => {
+  tool('create_app_item', async (args, extra) => {
     try {
       const client = await getClient(extra)
-      return tierListResult('Created', await client.createTierList(args))
+      return appItemResult(args.app, 'Created', await client.createAppItem(args.app, args.item as never))
     } catch (err) {
       return errorResult(err)
     }
   })
 
-  tool('update_tier_list', async (args, extra) => {
+  tool('update_app_item', async (args, extra) => {
     try {
       const client = await getClient(extra)
-      const { tierListId, ...changes } = args
-      return tierListResult('Updated', await client.updateTierList(tierListId, changes))
+      return appItemResult(args.app, 'Updated', await client.updateAppItem(args.app, args.itemId, args.changes as never))
     } catch (err) {
       return errorResult(err)
     }
   })
-
-  tool(
-    'export_tier_list',
-    {
-      ...renders('Exporting the tier list'),
-    },
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        const { tierListId, ...input } = args
-        if (input.getCost) {
-          const { getCost: _asked, placement: _where, ...priced } = input
-          return exportQuoteResult(await client.getTierListExportCost(tierListId, priced))
-        }
-        const job = await client.exportTierListAndWait(tierListId, input, { timeoutMs: jobWait.waitMs })
-        return withCharge(completedExportResult(job, input.format ?? 'png'), job.charge)
-      } catch (err) {
-        if (err instanceof GenerationTimeoutError) {
-          return exportJobResult({ exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' })
-        }
-        return errorResult(err)
-      }
-    },
-  )
 
   server.server.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
     if (!opts.isStaff || (await opts.isStaff(extra))) return { tools: listed }
-    return { tools: listed.filter((t) => toolAudience(t.name as ContractToolName) !== 'staff') }
+    return { tools: listed.filter((t) => toolAudience(t.name as ContractToolName) !== 'staff').map(withoutStaffOnlyInputs) }
   })
+}
+
+/**
+ * A public tool as a caller who is not staff sees it: without the inputs only a staff feature reads (`x-staffOnly` in
+ * the contract, the app item target of `export`). `check-mcp-listing.mjs` holds this to the contract.
+ */
+function withoutStaffOnlyInputs(tool: Tool): Tool {
+  const properties = (tool.inputSchema.properties ?? {}) as Record<string, Record<string, unknown>>
+  const kept = Object.entries(properties).filter(([, schema]) => schema['x-staffOnly'] !== true)
+  if (kept.length === Object.keys(properties).length) return tool
+  const required = [...new Set([...((tool.inputSchema.required ?? []) as string[]), ...kept.filter(([, schema]) => schema['x-publicRequired'] === true).map(([name]) => name)])]
+  return { ...tool, inputSchema: { ...tool.inputSchema, properties: Object.fromEntries(kept), ...(required.length ? { required } : {}) } }
 }
 
 /**

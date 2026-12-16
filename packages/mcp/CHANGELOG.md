@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.4.65
+
+- `list_app_items`, `get_app_item`, `create_app_item` and `update_app_item` serve every app, described by `get_schema` kind `app`; `export` takes `app` and `itemId`. Staff only: hidden from other callers.
+- Removed `list_tier_lists`, `get_tier_list`, `create_tier_list`, `update_tier_list` and `export_tier_list`.
+- `transcribe` with `contentId` reads the post's captions with no download; `wordTimed` asks for word-by-word timing.
+- `get_content` names the next step for an absent or failed transcript.
+
 ## 0.4.64
 
 - `list_media` with `source` computer takes `path`: a folder on the user's computer by path (`~` is the home folder). The app asks the person the first time; a folder they allow can be browsed further with its refs.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.53
+
+- `contenthero app schema|list|get|create|update|export` works on every app (staff only). The `tier-list` command group is removed.
+- `transcribe --content-id` reads the post's captions with no download; `--word-timed` asks for word-by-word timing.
+- `content get` names the next step for an absent or failed transcript.
+
 ## 0.3.52
 
 - `media list --source computer` takes `--path <path>`: a folder on your computer by path (`~` is your home folder). The app asks you the first time; a folder you allow can be browsed further with its refs.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.4.62
+
+- Apps: `listApps`, `getAppSchema`, `listAppItems`, `getAppItem`, `createAppItem`, `updateAppItem`, `exportAppItem`, `getAppItemExportCost` and `exportAppItemAndWait` serve every app of the Apps page (staff only while they are built).
+- Removed the tier list methods and their input types; use the app methods with the app `tier-list`. A tier list export takes `parts` in place of `tabs`. The tier list write scope is now `apps:write`. Breaking for typed consumers; this ships as a patch release.
+- `transcribe` with `contentId` reads the post's captions, with no download, at the price of a video link. New `wordTimed` asks for word-by-word timing from the downloaded video; `slide` implies it. The default price of a post changes from per length to flat.
+- `ContentTranscript.next` names the call that reads an absent or failed transcript.
+
 ## 0.4.61
 
 - `listMedia` with `source: 'computer'` takes `path`: a folder on the user's computer by path (`~` is the home folder). The app asks the person the first time; a folder they allow can be browsed further with its refs.

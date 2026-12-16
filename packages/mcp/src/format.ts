@@ -74,9 +74,13 @@ import type {
   StyleLibraryListResult,
   CommentListResult,
   CommentThread,
+  AppItemListResult,
+  AppSchema,
+  AppIndexEntry,
+  BlindTest,
+  BlindTestSummary,
   TierList,
   TierListDetail,
-  TierListListResult,
   Generation,
   JobKind,
   JobStatus,
@@ -1025,7 +1029,8 @@ export function transcriptResult(t: Transcription): CallToolResult {
   const post = transcriptionSource(t)
   const state = describeTranscriptionState(t)
   if (t.status === 'running') {
-    const follow = `Call transcribe again with contentId "${t.shortId ?? t.contentId}"${t.slide !== undefined ? ` and slide ${t.slide}` : ''} to follow it, which is free.`
+    const also = `${t.slide !== undefined ? ` and slide ${t.slide}` : ''}${t.wordTimed && t.slide === undefined ? ' and wordTimed' : ''}`
+    const follow = `Call transcribe again with contentId "${t.shortId ?? t.contentId}"${also} to follow it${t.wordTimed === false ? '. It is charged once.' : ', which is free.'}`
     return withCharge(text(`${state} ${follow}`), t.charge)
   }
   if (t.status === 'failed') return withCharge(text(state ?? t.error, true), t.charge)
@@ -1034,7 +1039,7 @@ export function transcriptResult(t: Transcription): CallToolResult {
   if (post && t.wordCount === 0) return withCharge(text(`No speech was heard in ${post}.`), t.charge)
   const header = `Transcript${post ? ` of ${post}` : ''}${lang}, ${t.wordCount} words${record}:`
   // The post's one video became its live transcript: say where it is read word-timed.
-  const where = post && t.slide === undefined ? "get_content with transcript='segments' returns it word-timed." : null
+  const where = post && t.slide === undefined ? `get_content with transcript='segments' returns it ${t.wordTimed === false ? 'timed' : 'word-timed'}.` : null
   return withCharge(text([header, '', t.transcript, ...(where ? ['', where] : [])].join('\n')), t.charge)
 }
 
@@ -2770,7 +2775,7 @@ function transcriptLines(t: NonNullable<ContentDetail['transcript']>): string[] 
   const head = `transcript [${t.status}]${t.language ? ` (${t.language})` : ''}${t.windowed ? ' (windowed)' : ''}:`
   if (t.segments) {
     if (!t.segments.length) {
-      return [head, t.windowed ? '  (no segments in that window)' : '  (none stored)']
+      return [head, t.windowed ? '  (no segments in that window)' : '  (none stored)', ...(t.next ? [`  ${t.next}`] : [])]
     }
     // Word timing only when it was asked for (transcript 'words'): each word at its exact start and end, in seconds.
     return [
@@ -2782,7 +2787,7 @@ function transcriptLines(t: NonNullable<ContentDetail['transcript']>): string[] 
       }),
     ]
   }
-  return [head, t.text ? t.text : '  (none stored)']
+  return [head, t.text ? t.text : '  (none stored)', ...(t.next ? [`  ${t.next}`] : [])]
 }
 
 /** One tracked post in full, with its transcript when it was asked for. */
@@ -4010,7 +4015,7 @@ function tierListLine(l: TierList): string {
 }
 
 /** A page of tier lists. */
-export function tierListListResult({ tierLists, nextCursor }: TierListListResult): CallToolResult {
+export function tierListListResult({ items: tierLists, nextCursor }: AppItemListResult<'tier-list'>): CallToolResult {
   if (!tierLists.length) return text('No tier lists found.')
   return text(lines([`${tierLists.length} tier list(s):`, ...tierLists.map(tierListLine), moreLine(nextCursor)]))
 }
@@ -4035,4 +4040,82 @@ export function tierListResult(verb: string | null, l: TierListDetail): CallTool
         : ['  none']),
     ]),
   )
+}
+
+// -- Blind tests --------------------------------------------------------------
+
+function blindTestLine(t: BlindTestSummary | BlindTest): string {
+  const bits = [`id ${itemHandle({ id: t.id, shortId: t.shortId })}`, `steps ${t.steps.join(' and ')}`, `updated ${t.updatedAt}`, ...(t.archived ? ['ARCHIVED'] : [])]
+  return `- ${t.name} (${bits.join(', ')})${t.description ? `: ${t.description}` : ''}\n  ${t.appUrl}`
+}
+
+/** A page of blind tests. */
+export function blindTestListResult({ items, nextCursor }: AppItemListResult<'blind-test'>): CallToolResult {
+  if (!items.length) return text('No blind tests found.')
+  return text(
+    lines([
+      `${items.length} blind test(s):`,
+      ...items.map((t) => `${blindTestLine(t)}\n  ${countPhrase(t.contestantCount, 'contestant')}, ${countPhrase(t.roundCount, 'round')}, ${countPhrase(t.entryCount, 'entry', 'entries')}, ${t.playable ? 'playable' : 'not playable yet'}`),
+      moreLine(nextCursor),
+    ]),
+  )
+}
+
+/** One blind test: contestants, rounds and entries, and whether it can be played. Who made an entry shows only when the read carried it. */
+export function blindTestResult(verb: string | null, t: BlindTest): CallToolResult {
+  const contestant = (id: string) => t.contestants.find((c) => c.id === id)?.name ?? id
+  const answer = (a: BlindTest['rounds'][number]['entries'][number]['answer']) =>
+    a.contestantId ? `made by ${contestant(a.contestantId)}${a.origin ? ` (${a.origin})` : ''}` : a.set ? 'answer set' : 'answer missing'
+  return text(
+    lines([
+      `${verb ? `${verb} ` : ''}${blindTestLine(t)}`,
+      `Contestants: ${t.contestants.map((c) => `${c.name} (id ${c.id})`).join('; ') || 'none'}`,
+      ...t.rounds.flatMap((r) => [
+        `Round ${r.name} (id ${r.id})${r.brief ? `: ${r.brief}` : ''}`,
+        ...r.entries.map(
+          (e) =>
+            `  - entry ${e.id}: ${e.kind}${e.mediaId ? `, media ${e.mediaId}` : ''}${e.text ? `, "${e.text}"` : ''}${e.rendition && e.rendition.state !== 'ready' ? `, copy ${e.rendition.state}${e.rendition.error ? ` (${e.rendition.error})` : ''}` : ''}, ${answer(e.answer)}`,
+        ),
+      ]),
+      t.playable.ok ? 'Playable.' : `Not playable yet: ${t.playable.problems.map((p) => p.message).join(' ')}`,
+    ]),
+  )
+}
+
+// -- Apps ---------------------------------------------------------------------
+
+const compactJson = (value: unknown): CallToolResult => text(JSON.stringify(value))
+
+interface AppFormatter {
+  item: (verb: string | null, item: never) => CallToolResult
+  list: (page: never) => CallToolResult
+}
+
+/** How each app's items read. An app with no entry reads as compact JSON, so a new app needs no change here to work. */
+export const APP_FORMATTERS: Record<string, AppFormatter> = {
+  'tier-list': {
+    // A read of every tab at once (include items:all) carries no single tab, so it reads as JSON.
+    item: (verb, item: TierListDetail) => ('items' in item ? tierListResult(verb, item) : compactJson(item)),
+    list: tierListListResult,
+  },
+  'blind-test': { item: blindTestResult, list: blindTestListResult },
+}
+
+export function appItemResult(app: string, verb: string | null, item: unknown): CallToolResult {
+  const format = APP_FORMATTERS[app]?.item
+  return format ? format(verb, item as never) : compactJson(item)
+}
+
+export function appItemListResult(app: string, page: AppItemListResult): CallToolResult {
+  const format = APP_FORMATTERS[app]?.list
+  return format ? format(page as never) : compactJson(page)
+}
+
+export function appIndexResult(apps: AppIndexEntry[]): CallToolResult {
+  if (!apps.length) return text('No apps are available to this account.')
+  return text(lines(apps.map((a) => `- ${a.id}: ${a.name}. ${a.blurb}${a.exportable ? ' Exportable.' : ''}`)))
+}
+
+export function appSchemaResult(app: AppSchema): CallToolResult {
+  return compactJson(app)
 }

@@ -1,13 +1,1325 @@
 {
+  "apps": [
+    {
+      "audience": "staff",
+      "blurb": "Rank media into tiers across tabs and total the standings.",
+      "create": {
+        "item": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "description": "What the tier list ranks.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "height": {
+              "description": "The board height in pixels.",
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "name": {
+              "description": "The tier list name.",
+              "type": "string"
+            },
+            "showPoints": {
+              "description": "Whether tiers show points and the standings total them.",
+              "type": "boolean"
+            },
+            "tabs": {
+              "description": "The tabs with the media on each. Left out, one empty tab is made.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "items": {
+                    "description": "The media to place on this tab.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "caption": {
+                          "description": "A note shown with the item.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "label": {
+                          "description": "What the contender is called. Left out, the name of the model that made the media is used when it has one.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "mediaId": {
+                          "description": "The library media to place: an image or a video. Name this or url.",
+                          "type": "string"
+                        },
+                        "tier": {
+                          "description": "The tier it starts in, by its short id, its UUID or its label. Left out or null, it is unranked.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "description": "Instead of mediaId: the address of a file in the library, as the media picker gives it.",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "description": "The tab's name.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "tiers": {
+              "description": "The tiers from best to worst. Left out, the default set is used.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "color": {
+                    "description": "The tier color: a hex value of # and six digits.",
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "The tier's short label.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The tier's name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "points": {
+                    "description": "What each item in this tier is worth in the standings.",
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "color",
+                  "label"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "width": {
+              "description": "The board width in pixels.",
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "export": {
+        "body": {
+          "additionalProperties": false,
+          "properties": {
+            "parts": {
+              "description": "The tabs to picture, each by its short id or its UUID, or standings for the totals across every tab. Left out, every tab in order. Each tab becomes its own picture.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "exportable": true,
+      "get": {
+        "options": {
+          "additionalProperties": false,
+          "properties": {
+            "include": {
+              "description": "Parts to add: items:all returns the items of every tab as itemsByTab, in place of the single tab and its items.",
+              "items": {
+                "const": "items:all",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "tabId": {
+              "description": "The tab whose items to return, by its short id or its UUID. Left out, the first tab's.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "id": "tier-list",
+      "itemKey": "tierList",
+      "list": {
+        "defaultSort": {
+          "order": "desc",
+          "sort": "updatedAt"
+        },
+        "filters": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "sorts": [
+          "updatedAt",
+          "createdAt",
+          "name"
+        ]
+      },
+      "listKey": "tierLists",
+      "name": "Tier Lists",
+      "notes": [
+        "A tier list ranks library media into tiers, with standings that total the placements across its tabs.",
+        "Tiers run from best to worst, and the default set is used when a new tier list sends none. Each tab holds library images or videos, placed in a tier by its label or id, or left unranked. An item without a label takes the name of the model that made its media.",
+        "A read returns the tiers, the tabs with each tab's revision, the items of one tab in display order with their media ids and thumbnails, the standings across every tab, and a link to the page. Items in no tier are unranked. Read a tab before arranging it, because the arrangement names the revision that was read.",
+        "A moved tier, tab or item names a neighbor with afterId or beforeId, or an end with position, never a number. Removing a tier returns its items to unranked. A refusal stops the changes that follow, leaving what ran before it.",
+        "An export draws one picture per part (a tab, or the standings) exactly as the board shows it when presented, at the tier list own size.",
+        "Archive a tier list with the archive tool and favorite it with the favorite tool."
+      ],
+      "noun": "tier-lists",
+      "update": {
+        "applyOrder": [
+          "name, description, width, height, showPoints, showNames and cover",
+          "tiers",
+          "tabs",
+          "items",
+          "arrangement"
+        ],
+        "changes": {
+          "additionalProperties": false,
+          "properties": {
+            "arrangement": {
+              "additionalProperties": false,
+              "description": "Arrange one whole tab in one step, against the revision you read. Applied last.",
+              "properties": {
+                "baseRevision": {
+                  "description": "The tab's revision you read. A tab that has changed since is refused.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "placements": {
+                  "description": "Every item of the tab exactly once, in the order they should sit within each tier.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "itemId": {
+                        "description": "The item. Either its short id or its UUID.",
+                        "type": "string"
+                      },
+                      "tier": {
+                        "description": "The tier it lands in, by short id, UUID or label. Null is unranked.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "itemId",
+                      "tier"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "tabId": {
+                  "description": "The tab to arrange. Either its short id or its UUID.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "baseRevision",
+                "placements",
+                "tabId"
+              ],
+              "type": "object"
+            },
+            "coverMediaId": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An image from the library as the cover of the tier list card, by its media id, or null to remove the cover."
+            },
+            "coverPosition": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the cover is framed, as percentages of its width and height from 0 to 100, or null for the center. Needs a cover."
+            },
+            "coverUrl": {
+              "description": "Instead of coverMediaId: the address of an image in the library, as the media picker gives it.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": {
+              "description": "What the tier list ranks.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "height": {
+              "description": "The board height in pixels.",
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "items": {
+              "additionalProperties": false,
+              "description": "Changes to the items.",
+              "properties": {
+                "add": {
+                  "description": "Media to place, each at the end of its tier.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "caption": {
+                        "description": "A note shown with the item.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "label": {
+                        "description": "What the contender is called. Left out, the name of the model that made the media is used when it has one.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mediaId": {
+                        "description": "The library media to place: an image or a video. Name this or url.",
+                        "type": "string"
+                      },
+                      "tabId": {
+                        "description": "The tab to place the media on. Either its short id or its UUID.",
+                        "type": "string"
+                      },
+                      "tier": {
+                        "description": "The tier it starts in, by its short id, its UUID or its label. Left out or null, it is unranked.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "Instead of mediaId: the address of a file in the library, as the media picker gives it.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tabId"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remove": {
+                  "description": "The items to remove, each by its short id or its UUID.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "update": {
+                  "description": "Items to change or move.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "caption": {
+                        "description": "A note shown with the item. Null clears it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "description": "The item. Either its short id or its UUID.",
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "What the contender is called. Null clears it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      },
+                      "tier": {
+                        "description": "The tier to move it to, by its short id, its UUID or its label. Null moves it to unranked.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "name": {
+              "description": "The tier list name.",
+              "type": "string"
+            },
+            "showNames": {
+              "description": "Whether tiers show their names on the board. Hidden names are kept.",
+              "type": "boolean"
+            },
+            "showPoints": {
+              "description": "Whether tiers show points and the standings total them.",
+              "type": "boolean"
+            },
+            "tabs": {
+              "additionalProperties": false,
+              "description": "Changes to the tabs.",
+              "properties": {
+                "add": {
+                  "description": "Tabs to add.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "items": {
+                        "description": "The media to place on the new tab.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "caption": {
+                              "description": "A note shown with the item.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "label": {
+                              "description": "What the contender is called. Left out, the name of the model that made the media is used when it has one.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "mediaId": {
+                              "description": "The library media to place: an image or a video. Name this or url.",
+                              "type": "string"
+                            },
+                            "tier": {
+                              "description": "The tier it starts in, by its short id, its UUID or its label. Left out or null, it is unranked.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "url": {
+                              "description": "Instead of mediaId: the address of a file in the library, as the media picker gives it.",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "name": {
+                        "description": "The tab's name.",
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remove": {
+                  "description": "The tabs to remove, each by its short id or its UUID.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "update": {
+                  "description": "Tabs to rename or move.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "The tab. Either its short id or its UUID.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "The tab's name.",
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "tiers": {
+              "additionalProperties": false,
+              "description": "Changes to the tiers.",
+              "properties": {
+                "add": {
+                  "description": "Tiers to add.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "color": {
+                        "description": "The tier color: a hex value of # and six digits.",
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "The tier's short label.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "The tier's name.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "points": {
+                        "description": "What each item in this tier is worth in the standings.",
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "color",
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remove": {
+                  "description": "The tiers to remove, each by its short id or its UUID.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "update": {
+                  "description": "Tiers to change or move.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "color": {
+                        "description": "The tier color: a hex value of # and six digits.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "The tier. Either its short id or its UUID.",
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "The tier's short label, such as the letter shown in its column.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "The tier's name, shown beside its label.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "points": {
+                        "description": "What each item in this tier is worth in the standings.",
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "width": {
+              "description": "The board width in pixels.",
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      }
+    },
+    {
+      "audience": "staff",
+      "blurb": "Compare what different models made without knowing which made what.",
+      "create": {
+        "item": {
+          "additionalProperties": false,
+          "properties": {
+            "contestants": {
+              "description": "Who is being compared. Left out, one per distinct model among the entries.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "color": {
+                    "description": "A hex color: # and six lowercase digits.",
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "modelId": {
+                    "description": "A model from list_models: its icon, default name and color come from it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "Its name. Left out with modelId, the model's name.",
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "maxItems": 10,
+              "minItems": 2,
+              "type": "array"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the blind test compares."
+            },
+            "name": {
+              "description": "The blind test's name.",
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rounds": {
+              "description": "The rounds, in order.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "brief": {
+                    "description": "What every entry in the round was asked to be.",
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "entries": {
+                    "description": "The entries to compare.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "contestant": {
+                          "description": "Who made it, by contestant name or modelId. Left out, the model that made the media answers it.",
+                          "type": "string"
+                        },
+                        "mediaId": {
+                          "description": "A library image, video or audio file. Name this, url, or text.",
+                          "type": "string"
+                        },
+                        "text": {
+                          "description": "A text entry instead of media.",
+                          "maxLength": 4000,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "Instead of mediaId: the address of a library file, as the media picker gives it.",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "description": "The round's name.",
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "steps": {
+              "description": "The steps a player does: rank, guess, or both. At least one.",
+              "items": {
+                "enum": [
+                  "rank",
+                  "guess"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "rounds"
+          ],
+          "type": "object"
+        }
+      },
+      "exportable": false,
+      "get": {
+        "options": {
+          "additionalProperties": false,
+          "properties": {
+            "includeAnswers": {
+              "description": "Return who made each entry. Left out, answers are sealed: set or missing only.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "id": "blind-test",
+      "itemKey": "blindTest",
+      "list": {
+        "defaultSort": {
+          "order": "desc",
+          "sort": "updatedAt"
+        },
+        "filters": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "sorts": [
+          "updatedAt",
+          "createdAt",
+          "name"
+        ]
+      },
+      "listKey": "blindTests",
+      "name": "Blind Test",
+      "notes": [
+        "A blind test compares what different models made, played without knowing which made what. A round holds the entries made to one brief.",
+        "Who made each entry is sealed: a read shows only whether an answer is set, unless includeAnswers is asked for. A create or update result never carries the key. Do not reveal it to a person who is going to play.",
+        "An entry taken from the library is answered automatically from the model that made its media. Name a contestant on an entry only when the media does not say.",
+        "Contestants are two to ten. Left out on create, one is made per distinct model among the entries.",
+        "A test is played in the app, not through these tools. A read says whether it can be played and, when it cannot, why.",
+        "A refusal stops the changes that follow, leaving what ran before it.",
+        "Archive a blind test with the archive tool and favorite it with the favorite tool."
+      ],
+      "noun": "blind-tests",
+      "update": {
+        "applyOrder": [
+          "name, description and steps",
+          "contestants",
+          "rounds",
+          "entries",
+          "answers"
+        ],
+        "changes": {
+          "additionalProperties": false,
+          "properties": {
+            "answers": {
+              "additionalProperties": false,
+              "description": "Changes to the answer key.",
+              "properties": {
+                "clear": {
+                  "description": "Entries whose answer to remove.",
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "fromProvenance": {
+                  "description": "Entries to answer again from the model that made their media.",
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "set": {
+                  "description": "Who made these entries.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "contestant": {
+                        "description": "By contestant id, name or modelId.",
+                        "type": "string"
+                      },
+                      "entryId": {
+                        "description": "The entry.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "contestant",
+                      "entryId"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "contestants": {
+              "additionalProperties": false,
+              "description": "Changes to the contestants. Removing one clears the answers that named it.",
+              "properties": {
+                "add": {
+                  "description": "Contestants to add.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "color": {
+                        "description": "A hex color: # and six lowercase digits.",
+                        "pattern": "^#[0-9a-f]{6}$",
+                        "type": "string"
+                      },
+                      "modelId": {
+                        "description": "A model from list_models: its icon, default name and color come from it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "description": "Its name. Left out with modelId, the model's name.",
+                        "maxLength": 60,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remove": {
+                  "description": "The contestants to remove.",
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "update": {
+                  "description": "Contestants to change or move.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "color": {
+                        "description": "A hex color: # and six lowercase digits.",
+                        "pattern": "^#[0-9a-f]{6}$",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "The contestant.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "modelId": {
+                        "description": "A model from list_models: its icon, default name and color come from it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "description": "Its name. Left out with modelId, the model's name.",
+                        "maxLength": 60,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the blind test compares."
+            },
+            "entries": {
+              "additionalProperties": false,
+              "description": "Changes to the entries.",
+              "properties": {
+                "add": {
+                  "description": "Entries to add.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "contestant": {
+                        "description": "Who made it, by contestant name or modelId. Left out, the model that made the media answers it.",
+                        "type": "string"
+                      },
+                      "mediaId": {
+                        "description": "A library image, video or audio file. Name this, url, or text.",
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      },
+                      "roundId": {
+                        "description": "The round the entry joins.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "text": {
+                        "description": "A text entry instead of media.",
+                        "maxLength": 4000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "url": {
+                        "description": "Instead of mediaId: the address of a library file, as the media picker gives it.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "roundId"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remove": {
+                  "description": "The entries to remove.",
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "update": {
+                  "description": "Entries to change or move.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "The entry.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      },
+                      "roundId": {
+                        "description": "The round to move it to.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "text": {
+                        "description": "A text entry instead of media.",
+                        "maxLength": 4000,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "name": {
+              "description": "The blind test's name.",
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rounds": {
+              "additionalProperties": false,
+              "description": "Changes to the rounds.",
+              "properties": {
+                "add": {
+                  "description": "Rounds to add.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "brief": {
+                        "description": "What every entry in the round was asked to be.",
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "entries": {
+                        "description": "The entries to compare.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "contestant": {
+                              "description": "Who made it, by contestant name or modelId. Left out, the model that made the media answers it.",
+                              "type": "string"
+                            },
+                            "mediaId": {
+                              "description": "A library image, video or audio file. Name this, url, or text.",
+                              "type": "string"
+                            },
+                            "text": {
+                              "description": "A text entry instead of media.",
+                              "maxLength": 4000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "url": {
+                              "description": "Instead of mediaId: the address of a library file, as the media picker gives it.",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "name": {
+                        "description": "The round's name.",
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remove": {
+                  "description": "The rounds to remove.",
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "update": {
+                  "description": "Rounds to change or move.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterId": {
+                        "description": "Place it immediately after this item of the same list.",
+                        "type": "string"
+                      },
+                      "beforeId": {
+                        "description": "Place it immediately before this item of the same list.",
+                        "type": "string"
+                      },
+                      "brief": {
+                        "description": "What every entry in the round was asked to be.",
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "The round.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "The round's name.",
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "position": {
+                        "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                        "enum": [
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "steps": {
+              "description": "The steps a player does: rank, guess, or both. At least one.",
+              "items": {
+                "enum": [
+                  "rank",
+                  "guess"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      }
+    }
+  ],
   "staffScopes": [
-    "tier-lists:write"
+    "apps:write"
   ],
   "staffValues": {
+    "APP_IDS": [
+      "tier-list",
+      "blind-test"
+    ],
     "ARCHIVE_ASSET_TYPES": [
-      "tier_list"
+      "tier_list",
+      "blind_test"
     ],
     "FAVORITE_ASSET_TYPES": [
-      "tier_list"
+      "tier_list",
+      "blind_test"
+    ],
+    "SCHEMA_KINDS": [
+      "app"
     ],
     "SHARE_ASSET_TYPES": [
       "tier_list"
@@ -1383,7 +2695,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Transcribe speech to text from one source: an audio file by its public URL (audioUrl), a public video page by its link (videoUrl: YouTube, Instagram, TikTok, X), or a tracked post's video (contentId, with slide for a carousel's video) once analyze_content kind video has downloaded it. SPENDS CREDITS, metered by the length heard. Pass getCost to see the price first: nothing runs and nothing is charged. A post is priced from its stored copy's length and an audio file from its own; a file whose length cannot be read is priced only once it is transcribed, and the preview says so. A file run on the account's own ElevenLabs key costs nothing. A video link is priced by where its words come from: nothing when the words are already held, a flat price when the platform has them written, a higher flat price when they must be generated from the audio; it answers with the words, the video's title, channel, view count and length where the platform gives them, and the charge. A post is transcribed word by word: its one video becomes the post's transcript, which get_content then returns word-timed with transcript='words'; a carousel slide's words stay with that slide. A post is charged once, to whoever asks first, for what was heard, and is free once its words exist or are being made. A long video returns running: call this again with the same contentId and slide to follow it, which is free."
+        "mcp": "Transcribe speech to text from one source: an audio file by its public URL (audioUrl), a public video page by its link (videoUrl: YouTube, Instagram, TikTok, X), or a tracked post (contentId). A video link and a tracked post read the captions of the video's page, generating them from its audio where the platform has none; neither needs a download, and the words are saved once per post. With wordTimed, or slide for a carousel's video, a tracked post's video is instead transcribed word by word from the copy analyze_content kind video downloaded. SPENDS CREDITS. Pass getCost to see the price first: nothing runs and nothing is charged. Reading captions is a flat price set by where the words come from, and nothing when they are already saved. A word-timed post video is metered by its length, charged once to whoever asks first, and free once its words exist or are being made. An audio file is metered by the length heard; one whose length cannot be read is priced only once it is transcribed, and the preview says so. A file run on the account's own ElevenLabs key costs nothing. A video link also answers with the video's title, channel, view count and length where the platform gives them. get_content returns a post's saved transcript; a word-timed one with transcript='words', while a carousel slide's words stay with that slide. A long video can return running: call this again with the same inputs to follow it."
       },
       "effect": "create",
       "group": "generate",
@@ -1395,7 +2707,7 @@
             "type": "string"
           },
           "contentId": {
-            "description": "The tracked post whose video to transcribe: its id or short id, its link, or the platform's own id for it. Its video must be downloaded first with analyze_content kind video. Pass one of audioUrl, videoUrl or contentId.",
+            "description": "The tracked post whose video's words to read: its id or short id, its link, or the platform's own id for it. Pass one of audioUrl, videoUrl or contentId.",
             "type": "string"
           },
           "diarize": {
@@ -1411,7 +2723,7 @@
             "type": "string"
           },
           "slide": {
-            "description": "Which slide of a carousel post, by the position get_content reports for it: an image slide returns its image, a video slide its frames. Only with contentId.",
+            "description": "Which video slide of a carousel post, by the position get_content reports for it. Its video is transcribed word by word. Only with contentId.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -1419,6 +2731,10 @@
           "videoUrl": {
             "description": "Link to a public video page (YouTube, Instagram, TikTok, X) whose spoken words to transcribe. Pass one of audioUrl, videoUrl or contentId.",
             "type": "string"
+          },
+          "wordTimed": {
+            "description": "Time each word, by transcribing the post's downloaded video instead of reading its captions. Only with contentId.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -2807,7 +4123,8 @@
               "caption-template",
               "template",
               "space",
-              "tier_list"
+              "tier_list",
+              "blind_test"
             ],
             "type": "string"
           },
@@ -2861,7 +4178,8 @@
               "space",
               "template",
               "style_library",
-              "tier_list"
+              "tier_list",
+              "blind_test"
             ],
             "type": "string"
           },
@@ -2945,20 +4263,34 @@
       },
       "audience": "staff",
       "description": {
-        "mcp": "List the account's tier lists, filtered and sorted, a page at a time. A tier list ranks library media into tiers, with standings that total the placements across its tabs. Archived ones are left out unless archived is set. Pass the answer's cursor for the next page."
+        "mcp": "List the items of one app, such as the account's tier lists or blind tests, filtered and sorted, a page at a time. get_schema kind 'app' lists the apps, and with an app's name, what its list takes. Archived items are left out unless archived is set. Pass the answer's cursor for the next page."
       },
       "effect": "read",
       "group": "media",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "app": {
+            "description": "The app: one get_schema kind 'app' lists. Its fields are described there.",
+            "enum": [
+              "tier-list",
+              "blind-test"
+            ],
+            "type": "string"
+          },
           "archived": {
-            "description": "Only archived tier lists.",
+            "description": "Only archived items.",
             "type": "boolean"
           },
           "cursor": {
             "description": "The previous page's cursor.",
             "type": "string"
+          },
+          "filters": {
+            "additionalProperties": {},
+            "description": "Filters this app adds. Its fields come from get_schema kind 'app' with this app's name; they are not declared here.",
+            "properties": {},
+            "type": "object"
           },
           "limit": {
             "description": "How many to return.",
@@ -2975,7 +4307,7 @@
             "type": "string"
           },
           "search": {
-            "description": "Search tier list names.",
+            "description": "Search item names.",
             "type": "string"
           },
           "sort": {
@@ -2988,11 +4320,14 @@
             "type": "string"
           }
         },
+        "required": [
+          "app"
+        ],
         "type": "object"
       },
-      "name": "list_tier_lists",
+      "name": "list_app_items",
       "scopes": [],
-      "title": "List Tier Lists"
+      "title": "List App Items"
     },
     {
       "annotations": {
@@ -3003,30 +4338,41 @@
       },
       "audience": "staff",
       "description": {
-        "mcp": "Read one tier list by id: its tiers from best to worst, its tabs with each tab's revision, the items of one tab in display order with their media ids and thumbnails, the standings across every tab, and a link to the page. Items not placed in a tier are unranked. Read it before arranging a tab, because the arrangement names the revision it read."
+        "mcp": "Read one item of an app by id. get_schema kind 'app' with the app's name says which options a read takes and what the item holds."
       },
       "effect": "read",
       "group": "media",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "tabId": {
-            "description": "The tab whose items to return, by its short id or its UUID. Left out, the first tab's.",
+          "app": {
+            "description": "The app: one get_schema kind 'app' lists. Its fields are described there.",
+            "enum": [
+              "tier-list",
+              "blind-test"
+            ],
             "type": "string"
           },
-          "tierListId": {
-            "description": "The tier list id. Either its short id or its UUID.",
+          "itemId": {
+            "description": "The item id. Either its short id or its UUID.",
             "type": "string"
+          },
+          "options": {
+            "additionalProperties": {},
+            "description": "Read options. Its fields come from get_schema kind 'app' with this app's name; they are not declared here.",
+            "properties": {},
+            "type": "object"
           }
         },
         "required": [
-          "tierListId"
+          "app",
+          "itemId"
         ],
         "type": "object"
       },
-      "name": "get_tier_list",
+      "name": "get_app_item",
       "scopes": [],
-      "title": "Get Tier List"
+      "title": "Get App Item"
     },
     {
       "annotations": {
@@ -3037,136 +4383,39 @@
       },
       "audience": "staff",
       "description": {
-        "mcp": "Create a tier list. Tiers run from best to worst and the default set is used when none are sent. Each tab holds library images or videos, placed in a tier by its label or id, or left unranked. An item without a label takes the name of the model that made its media. Requires the tier-lists:write scope."
+        "mcp": "Create an item of an app, such as a tier list or a blind test. Read get_schema kind 'app' with the app's name first: it describes the fields of item. Requires the apps:write scope."
       },
       "effect": "create",
       "group": "media",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "description": {
-            "description": "What the tier list ranks.",
+          "app": {
+            "description": "The app: one get_schema kind 'app' lists. Its fields are described there.",
+            "enum": [
+              "tier-list",
+              "blind-test"
+            ],
             "type": "string"
           },
-          "height": {
-            "description": "The board height in pixels.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "name": {
-            "description": "The tier list name.",
-            "type": "string"
-          },
-          "showPoints": {
-            "description": "Whether tiers show points and the standings total them.",
-            "type": "boolean"
-          },
-          "tabs": {
-            "description": "The tabs with the media on each. Left out, one empty tab is made.",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "items": {
-                  "description": "The media to place on this tab.",
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "caption": {
-                        "description": "A note shown with the item.",
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "label": {
-                        "description": "What the contender is called. Left out, the name of the model that made the media is used when it has one.",
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "mediaId": {
-                        "description": "The library media to place: an image or a video. Name this or url.",
-                        "type": "string"
-                      },
-                      "tier": {
-                        "description": "The tier it starts in, by its short id, its UUID or its label. Left out or null, it is unranked.",
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "url": {
-                        "description": "Instead of mediaId: the address of a file in the library, as the media picker gives it.",
-                        "type": "string"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  "type": "array"
-                },
-                "name": {
-                  "description": "The tab's name.",
-                  "type": "string"
-                }
-              },
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "tiers": {
-            "description": "The tiers from best to worst. Left out, the default set is used.",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "color": {
-                  "description": "The tier color: a hex value of # and six digits.",
-                  "type": "string"
-                },
-                "label": {
-                  "description": "The tier's short label.",
-                  "type": "string"
-                },
-                "name": {
-                  "description": "The tier's name.",
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "points": {
-                  "description": "What each item in this tier is worth in the standings.",
-                  "maximum": 9007199254740991,
-                  "minimum": -9007199254740991,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "color",
-                "label"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "width": {
-            "description": "The board width in pixels.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
+          "item": {
+            "additionalProperties": {},
+            "description": "The new item. Its fields come from get_schema kind 'app' with this app's name; they are not declared here.",
+            "properties": {},
+            "type": "object"
           }
         },
         "required": [
-          "name"
+          "app",
+          "item"
         ],
         "type": "object"
       },
-      "name": "create_tier_list",
+      "name": "create_app_item",
       "scopes": [
-        "tier-lists:write"
+        "apps:write"
       ],
-      "title": "Create Tier List"
+      "title": "Create App Item"
     },
     {
       "annotations": {
@@ -3177,588 +4426,44 @@
       },
       "audience": "staff",
       "description": {
-        "mcp": "Change a tier list: its name, description, canvas size, points display or cover image, and its tiers, tabs and items, each by adding, updating and removing. Changes apply in order (tiers, tabs, items, then one arrangement) and a refusal stops the rest, leaving what ran before it. A moved tier, tab or item names a neighbor with afterId or beforeId, or an end with position, never a number. Removing a tier returns its items to unranked. To arrange a whole tab in one step, send the arrangement with the tab's revision from get_tier_list; a tab that changed since is refused. Archive a tier list with the archive tool and favorite it with the favorite tool. Requires the tier-lists:write scope."
+        "mcp": "Change an item of an app. Read get_schema kind 'app' with the app's name first: it describes the fields of changes and the order they apply in. Archive an item with the archive tool, favorite it with the favorite tool and export it with the export tool where the app allows it. Requires the apps:write scope."
       },
       "effect": "update",
       "group": "media",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "arrangement": {
-            "additionalProperties": false,
-            "description": "Arrange one whole tab in one step, against the revision you read. Applied last.",
-            "properties": {
-              "baseRevision": {
-                "description": "The tab's revision you read. A tab that has changed since is refused.",
-                "maximum": 9007199254740991,
-                "minimum": 0,
-                "type": "integer"
-              },
-              "placements": {
-                "description": "Every item of the tab exactly once, in the order they should sit within each tier.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "itemId": {
-                      "description": "The item. Either its short id or its UUID.",
-                      "type": "string"
-                    },
-                    "tier": {
-                      "description": "The tier it lands in, by short id, UUID or label. Null is unranked.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "itemId",
-                    "tier"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              "tabId": {
-                "description": "The tab to arrange. Either its short id or its UUID.",
-                "type": "string"
-              }
-            },
-            "required": [
-              "baseRevision",
-              "placements",
-              "tabId"
+          "app": {
+            "description": "The app: one get_schema kind 'app' lists. Its fields are described there.",
+            "enum": [
+              "tier-list",
+              "blind-test"
             ],
-            "type": "object"
-          },
-          "coverMediaId": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An image from the library as the cover of the tier list card, by its media id, or null to remove the cover."
-          },
-          "coverPosition": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "x",
-                  "y"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Where the cover is framed, as percentages of its width and height from 0 to 100, or null for the center. Needs a cover."
-          },
-          "coverUrl": {
-            "description": "Instead of coverMediaId: the address of an image in the library, as the media picker gives it.",
-            "minLength": 1,
             "type": "string"
           },
-          "description": {
-            "description": "What the tier list ranks.",
-            "type": "string"
-          },
-          "height": {
-            "description": "The board height in pixels.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "items": {
-            "additionalProperties": false,
-            "description": "Changes to the items.",
-            "properties": {
-              "add": {
-                "description": "Media to place, each at the end of its tier.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "caption": {
-                      "description": "A note shown with the item.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "label": {
-                      "description": "What the contender is called. Left out, the name of the model that made the media is used when it has one.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "mediaId": {
-                      "description": "The library media to place: an image or a video. Name this or url.",
-                      "type": "string"
-                    },
-                    "tabId": {
-                      "description": "The tab to place the media on. Either its short id or its UUID.",
-                      "type": "string"
-                    },
-                    "tier": {
-                      "description": "The tier it starts in, by its short id, its UUID or its label. Left out or null, it is unranked.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "url": {
-                      "description": "Instead of mediaId: the address of a file in the library, as the media picker gives it.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "tabId"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              "remove": {
-                "description": "The items to remove, each by its short id or its UUID.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "update": {
-                "description": "Items to change or move.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "afterId": {
-                      "description": "Place it immediately after this item of the same list.",
-                      "type": "string"
-                    },
-                    "beforeId": {
-                      "description": "Place it immediately before this item of the same list.",
-                      "type": "string"
-                    },
-                    "caption": {
-                      "description": "A note shown with the item. Null clears it.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "id": {
-                      "description": "The item. Either its short id or its UUID.",
-                      "type": "string"
-                    },
-                    "label": {
-                      "description": "What the contender is called. Null clears it.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "position": {
-                      "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
-                      "enum": [
-                        "top",
-                        "bottom"
-                      ],
-                      "type": "string"
-                    },
-                    "tier": {
-                      "description": "The tier to move it to, by its short id, its UUID or its label. Null moves it to unranked.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              }
-            },
+          "changes": {
+            "additionalProperties": {},
+            "description": "The changes, applied in the order get_schema states. Its fields come from get_schema kind 'app' with this app's name; they are not declared here.",
+            "properties": {},
             "type": "object"
           },
-          "name": {
-            "description": "The tier list name.",
+          "itemId": {
+            "description": "The item id. Either its short id or its UUID.",
             "type": "string"
-          },
-          "showPoints": {
-            "description": "Whether tiers show points and the standings total them.",
-            "type": "boolean"
-          },
-          "tabs": {
-            "additionalProperties": false,
-            "description": "Changes to the tabs.",
-            "properties": {
-              "add": {
-                "description": "Tabs to add.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "afterId": {
-                      "description": "Place it immediately after this item of the same list.",
-                      "type": "string"
-                    },
-                    "beforeId": {
-                      "description": "Place it immediately before this item of the same list.",
-                      "type": "string"
-                    },
-                    "items": {
-                      "description": "The media to place on the new tab.",
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "caption": {
-                            "description": "A note shown with the item.",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "label": {
-                            "description": "What the contender is called. Left out, the name of the model that made the media is used when it has one.",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "mediaId": {
-                            "description": "The library media to place: an image or a video. Name this or url.",
-                            "type": "string"
-                          },
-                          "tier": {
-                            "description": "The tier it starts in, by its short id, its UUID or its label. Left out or null, it is unranked.",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "url": {
-                            "description": "Instead of mediaId: the address of a file in the library, as the media picker gives it.",
-                            "type": "string"
-                          }
-                        },
-                        "type": "object"
-                      },
-                      "type": "array"
-                    },
-                    "name": {
-                      "description": "The tab's name.",
-                      "type": "string"
-                    },
-                    "position": {
-                      "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
-                      "enum": [
-                        "top",
-                        "bottom"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              "remove": {
-                "description": "The tabs to remove, each by its short id or its UUID.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "update": {
-                "description": "Tabs to rename or move.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "afterId": {
-                      "description": "Place it immediately after this item of the same list.",
-                      "type": "string"
-                    },
-                    "beforeId": {
-                      "description": "Place it immediately before this item of the same list.",
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "The tab. Either its short id or its UUID.",
-                      "type": "string"
-                    },
-                    "name": {
-                      "description": "The tab's name.",
-                      "type": "string"
-                    },
-                    "position": {
-                      "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
-                      "enum": [
-                        "top",
-                        "bottom"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object"
-          },
-          "tierListId": {
-            "description": "The tier list id to update. Either its short id or its UUID.",
-            "type": "string"
-          },
-          "tiers": {
-            "additionalProperties": false,
-            "description": "Changes to the tiers.",
-            "properties": {
-              "add": {
-                "description": "Tiers to add.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "afterId": {
-                      "description": "Place it immediately after this item of the same list.",
-                      "type": "string"
-                    },
-                    "beforeId": {
-                      "description": "Place it immediately before this item of the same list.",
-                      "type": "string"
-                    },
-                    "color": {
-                      "description": "The tier color: a hex value of # and six digits.",
-                      "type": "string"
-                    },
-                    "label": {
-                      "description": "The tier's short label.",
-                      "type": "string"
-                    },
-                    "name": {
-                      "description": "The tier's name.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "points": {
-                      "description": "What each item in this tier is worth in the standings.",
-                      "maximum": 9007199254740991,
-                      "minimum": -9007199254740991,
-                      "type": "integer"
-                    },
-                    "position": {
-                      "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
-                      "enum": [
-                        "top",
-                        "bottom"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "color",
-                    "label"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              "remove": {
-                "description": "The tiers to remove, each by its short id or its UUID.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "update": {
-                "description": "Tiers to change or move.",
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "afterId": {
-                      "description": "Place it immediately after this item of the same list.",
-                      "type": "string"
-                    },
-                    "beforeId": {
-                      "description": "Place it immediately before this item of the same list.",
-                      "type": "string"
-                    },
-                    "color": {
-                      "description": "The tier color: a hex value of # and six digits.",
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "The tier. Either its short id or its UUID.",
-                      "type": "string"
-                    },
-                    "label": {
-                      "description": "The tier's short label, such as the letter shown in its column.",
-                      "type": "string"
-                    },
-                    "name": {
-                      "description": "The tier's name, shown beside its label.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "points": {
-                      "description": "What each item in this tier is worth in the standings.",
-                      "maximum": 9007199254740991,
-                      "minimum": -9007199254740991,
-                      "type": "integer"
-                    },
-                    "position": {
-                      "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
-                      "enum": [
-                        "top",
-                        "bottom"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object"
-          },
-          "width": {
-            "description": "The board width in pixels.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
           }
         },
         "required": [
-          "tierListId"
+          "app",
+          "changes",
+          "itemId"
         ],
         "type": "object"
       },
-      "name": "update_tier_list",
+      "name": "update_app_item",
       "scopes": [
-        "tier-lists:write"
+        "apps:write"
       ],
-      "title": "Update Tier List"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "audience": "staff",
-      "description": {
-        "mcp": "Export (render) tabs of a tier list to pictures the user KEEPS: permanent files in the library that count against the user's storage. One picture comes back per tab named in tabs, drawn exactly as the board shows it when presented, at the tier list's own size. The formats and the options each takes are listed by get_schema kind 'export'; read it before choosing one. Resolution and watermark follow the plan: a free account never exports above 720p and never removes the watermark. Each picture lands in the library, in the folder named, and comes back with its media id and download link. The pictures are drawn on the user's own computer by default, which is free. A cloud export spends credits: use it only when that computer cannot take them, ask the user first, and name it with placement. A computer that cannot take them returns at once with the reason and the cloud's cost, and nothing is drawn or spent; pass getCost to read both costs first. Returns the pictures when the export finishes in time, otherwise an exportId: wait for it with get_status (kind export), then read it with get_export. Requires the tier-lists:write scope."
-      },
-      "effect": "create",
-      "group": "media",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "destination": {
-            "description": "Where the pictures go besides the library. Left out, nowhere else.",
-            "enum": [
-              "local",
-              "google-drive",
-              "add-to-post"
-            ],
-            "type": "string"
-          },
-          "driveAccountId": {
-            "description": "With destination google-drive: the connected drive to save into. Left out, the default one.",
-            "type": "string"
-          },
-          "folderId": {
-            "description": "A manual library folder to file the pictures into. Left out, they are filed at the top of the library.",
-            "type": "string"
-          },
-          "format": {
-            "description": "A picture format, one get_schema kind 'export' lists. Defaults to 'png'.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "getCost": {
-            "description": "Run nothing and answer what these pictures would cost on each: the computer (free, or why it cannot take them now) and the cloud (credits, about how long).",
-            "type": "boolean"
-          },
-          "placement": {
-            "description": "Where the pictures are drawn. 'device' (the default) is the user's own computer, which is free; if it cannot take them now, the call returns at once with the reason and what the cloud would cost, and draws nothing. 'cloud' spends the user's credits and records your call as their approval, so name it only after the user agrees.",
-            "enum": [
-              "device",
-              "cloud"
-            ],
-            "type": "string"
-          },
-          "postIds": {
-            "description": "With destination add-to-post: the planner cards the pictures attach to, each by its short id or its UUID.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "resolution": {
-            "description": "The picture's size rung. A picture is never larger than the board's own size. Left out, the best the plan allows; naming one above the plan is refused.",
-            "enum": [
-              "480p",
-              "720p",
-              "1080p",
-              "2k",
-              "4k"
-            ],
-            "type": "string"
-          },
-          "tabs": {
-            "description": "The tabs to picture, each by its short id or its UUID, or standings for the totals across every tab. Left out, every tab in order. Each tab becomes its own picture.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "tierListId": {
-            "description": "The tier list to export. Either its short id or its UUID.",
-            "type": "string"
-          },
-          "watermark": {
-            "description": "Keep the watermark. Defaults true; removing it is plan-gated.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "tierListId"
-        ],
-        "type": "object"
-      },
-      "name": "export_tier_list",
-      "scopes": [
-        "tier-lists:write"
-      ],
-      "title": "Export Tier List"
+      "title": "Update App Item"
     },
     {
       "annotations": {
@@ -7644,6 +8349,35 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "app": {
+            "description": "With itemId, instead of projectId: an app item to export, for an app get_schema kind 'app' marks exportable. Name exactly one of projectId, or app and itemId. Exporting an app item requires the apps:write scope.",
+            "enum": [
+              "tier-list",
+              "blind-test"
+            ],
+            "type": "string",
+            "x-staffOnly": true
+          },
+          "destination": {
+            "description": "Where the pictures go besides the library. Left out, nowhere else.",
+            "enum": [
+              "local",
+              "google-drive",
+              "add-to-post"
+            ],
+            "type": "string",
+            "x-staffOnly": true
+          },
+          "driveAccountId": {
+            "description": "With destination google-drive: the connected drive to save into. Left out, the default one.",
+            "type": "string",
+            "x-staffOnly": true
+          },
+          "folderId": {
+            "description": "A manual library folder to file the pictures into. Left out, they are filed at the top of the library.",
+            "type": "string",
+            "x-staffOnly": true
+          },
           "format": {
             "description": "Output format, one get_schema kind 'export' lists. Defaults to 'mp4'.",
             "minLength": 1,
@@ -7658,6 +8392,11 @@
           "getCost": {
             "description": "Video, sound, picture (png, jpg) and document (pdf, pptx) exports only: run nothing and answer what this export would cost on each: the computer (free, about how long, or why it cannot take it now) and the cloud (credits, about how long).",
             "type": "boolean"
+          },
+          "itemId": {
+            "description": "With app: the item to export. Either its short id or its UUID.",
+            "type": "string",
+            "x-staffOnly": true
           },
           "loudness": {
             "anyOf": [
@@ -7685,6 +8424,14 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "parts": {
+            "description": "App item exports only: the parts to picture, as get_schema kind 'app' lists for that app. Left out, every part.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-staffOnly": true
+          },
           "placement": {
             "description": "Video, sound, picture (png, jpg) and document (pdf, pptx) exports only: where it renders. 'device' (the default) is the user's own computer, which is free; if it cannot take the export now, the call returns at once with the reason and what the cloud would cost, and renders nothing. 'cloud' spends the user's credits and records your call as their approval, so name it only after the user agrees.",
             "enum": [
@@ -7693,9 +8440,18 @@
             ],
             "type": "string"
           },
+          "postIds": {
+            "description": "With destination add-to-post: the planner cards the pictures attach to, each by its short id or its UUID.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-staffOnly": true
+          },
           "projectId": {
             "description": "The project to export. Either its short id or its UUID.",
-            "type": "string"
+            "type": "string",
+            "x-publicRequired": true
           },
           "quality": {
             "description": "mp4 ONLY: video bitrate. Meaningless for a still, which has no duration to spread bits over. Defaults recommended.",
@@ -7730,9 +8486,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "projectId"
-        ],
         "type": "object"
       },
       "name": "export",
@@ -10344,7 +11097,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Get one tracked post in full: engagement stats, outlier score, hashtags, keywords, mentions and audio info. Works for a creator's post and for the owner's own. THE TRANSCRIPT IS OPT-IN because a long video is a large document: pass transcript='text' for the whole thing, or transcript='segments' for timed slices, and then narrow with startMs/endMs or transcriptSearch to pull only the part that matters. The transcript reports a status: 'complete', 'not_applicable' (there is nothing to transcribe), 'failed' (it will be retried), 'processing', or 'absent' (never attempted), so an empty result is never ambiguous. THE BREAK IT DOWN ANALYSIS IS OPT-IN THE SAME WAY: availability (status + section names) is always reported; pass analysis='full' for every section, or analysisSections for only the ones the task needs. SCENES ARE OPT-IN THE SAME WAY: availability is always reported; pass scenes='map' for each scene's time range, what happens in it and what is said. Scenes are descriptions only: see a scene's frames with view, by contentId and atSec in its range. startMs/endMs narrow either. Scenes exist once analyze_content has run with kind scenes. Each of the post's videos is reported with its state; once analyze_content kind video has downloaded one, cuts adds where its picture changes. Each video also reports its audio map summary (speech, sound candidates, music, loudness), free; audioMap adds the map for the window. transcriptSegments is excluded from 'full' because the transcript params above are the one transcript path. A carousel or image post also reports its slides in order, each with its media id, type and position."
+        "mcp": "Get one tracked post in full: engagement stats, outlier score, hashtags, keywords, mentions and audio info. Works for a creator's post and for the owner's own. THE TRANSCRIPT IS OPT-IN because a long video is a large document: pass transcript='text' for the whole thing, or transcript='segments' for timed slices, and then narrow with startMs/endMs or transcriptSearch to pull only the part that matters. The transcript reports a status: 'complete', 'not_applicable' (there is nothing to transcribe), 'failed' (it will be retried), 'processing', or 'absent' (never attempted), so an empty result is never ambiguous. A transcript that is absent or failed names the call that reads it. THE BREAK IT DOWN ANALYSIS IS OPT-IN THE SAME WAY: availability (status + section names) is always reported; pass analysis='full' for every section, or analysisSections for only the ones the task needs. SCENES ARE OPT-IN THE SAME WAY: availability is always reported; pass scenes='map' for each scene's time range, what happens in it and what is said. Scenes are descriptions only: see a scene's frames with view, by contentId and atSec in its range. startMs/endMs narrow either. Scenes exist once analyze_content has run with kind scenes. Each of the post's videos is reported with its state; once analyze_content kind video has downloaded one, cuts adds where its picture changes. Each video also reports its audio map summary (speech, sound candidates, music, loudness), free; audioMap adds the map for the window. transcriptSegments is excluded from 'full' because the transcript params above are the one transcript path. A carousel or image post also reports its slides in order, each with its media id, type and position."
       },
       "effect": "read",
       "group": "inspiration",
@@ -10847,11 +11600,12 @@
       "inApp": {
         "narrow": {
           "kind": {
-            "reason": "The chat reads the schemas its editor agents write against; the other kinds answer questions the chat answers with its own tools or its prompt.",
+            "reason": "The chat reads the schemas its agents write against; the other kinds answer questions the chat answers with its own tools or its prompt.",
             "values": [
               "timeline",
               "layer",
-              "effect"
+              "effect",
+              "app"
             ]
           }
         },
@@ -10887,7 +11641,8 @@
               "export",
               "link",
               "code",
-              "effect"
+              "effect",
+              "app"
             ],
             "type": "string"
           },
@@ -10920,7 +11675,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "245d3d28f9d875c155e5b6f6b5bab35b26393032602b8d6685f02d3a2b81f3e3",
+  "version": "b747f96c514ec91f61312cf5e54e00f49c54bdfd8541cc0ef1201c98b816190d",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",
@@ -10935,6 +11690,15 @@
       "scenes",
       "video"
     ],
+    "APP_IDS": [
+      "tier-list",
+      "blind-test"
+    ],
+    "APP_ITEM_SORTS": [
+      "updatedAt",
+      "createdAt",
+      "name"
+    ],
     "ARCHIVE_ASSET_TYPES": [
       "card",
       "brand_kit",
@@ -10943,7 +11707,49 @@
       "space",
       "template",
       "style_library",
-      "tier_list"
+      "tier_list",
+      "blind_test"
+    ],
+    "BLIND_TEST_ANSWER_ORIGINS": [
+      "provenance",
+      "manual"
+    ],
+    "BLIND_TEST_ENTRY_KINDS": [
+      "image",
+      "video",
+      "audio",
+      "text"
+    ],
+    "BLIND_TEST_GUESS_MODES": [
+      "one-to-one",
+      "free"
+    ],
+    "BLIND_TEST_PLAYABLE_RULES": [
+      "contestant-count",
+      "no-rounds",
+      "rendition-not-ready",
+      "rendition-failed",
+      "missing-answer",
+      "round-too-small",
+      "source-missing"
+    ],
+    "BLIND_TEST_PLAY_SORTS": [
+      "createdAt",
+      "finishedAt"
+    ],
+    "BLIND_TEST_RENDITION_STATES": [
+      "pending",
+      "ready",
+      "failed"
+    ],
+    "BLIND_TEST_SORTS": [
+      "updatedAt",
+      "createdAt",
+      "name"
+    ],
+    "BLIND_TEST_STEPS": [
+      "rank",
+      "guess"
     ],
     "BRAND_KIT_SUGGESTION_ACTIONS": [
       "approve",
@@ -11033,7 +11839,8 @@
       "caption-template",
       "template",
       "space",
-      "tier_list"
+      "tier_list",
+      "blind_test"
     ],
     "FOLDER_QUERY_SORTS": [
       "relevance",
@@ -11180,7 +11987,8 @@
       "export",
       "link",
       "code",
-      "effect"
+      "effect",
+      "app"
     ],
     "SHARE_ASSET_TYPES": [
       "project",

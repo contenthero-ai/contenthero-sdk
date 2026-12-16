@@ -16,7 +16,7 @@ import {
   GenerationTimeoutError,
   type SubmittedJob,
 } from './errors.js'
-import type { DETAIL_LEVELS, MEDIA_KINDS } from './contract.generated.js'
+import { AGENT_CONTRACT, type ContractApp, type DETAIL_LEVELS, type MEDIA_KINDS } from './contract.generated.js'
 import { readCreateUpload, runUpload } from './upload.js'
 import type {
   CropValue,
@@ -100,7 +100,14 @@ import type {
   CreateProjectInput,
   ImportProjectInput,
   StartExportInput,
-  StartTierListExportInput,
+  StartAppExportInput,
+  AppId,
+  AppInputs,
+  AppIndexEntry,
+  AppSchema,
+  AppItemTypes,
+  AppItemListResult,
+  ListAppItemsOptions,
   ExportJob,
   ExportQuote,
   ExportFormatCatalog,
@@ -193,11 +200,6 @@ import type {
   CreateCommentRequest,
   ReplyToCommentRequest,
   ResolveCommentRequest,
-  TierListDetail,
-  TierListListResult,
-  ListTierListsOptions,
-  CreateTierListRequest,
-  UpdateTierListRequest,
   ListStyleLibrariesOptions,
   GetStyleLibraryOptions,
   CreateStyleLibraryRequest,
@@ -684,12 +686,13 @@ export class ContentHero {
    *   `LinkTranscription`: the words with the video's title, channel, view count and length where the platform gives
    *   them, and what it cost in `charge`. Priced flat by where the words come from, and free once they are held; an
    *   `unavailable` answer carries `reason` and charges nothing. Price it first with `estimateTranscribeCost`.
-   * - `contentId` (and `slide` for a carousel's video): a tracked post's video, word by word, once `analyzeContent`
-   *   kind `video` has downloaded it. The post's one video becomes its live transcript, which `getContent` then reads
-   *   word-timed; a carousel slide's stays with that slide. Charged once, to whoever asks first, for what was heard;
-   *   free once its words exist or are being made. Price it first with `estimateTranscribeCost`. A long video
-   *   answers `status: 'running'`: call this again with the same post to follow it, which is free. A post that
-   *   cannot be transcribed is refused with why (a 422 whose body carries its `code`).
+   * - `contentId`: a tracked post, read from its video page's captions with no download, priced and saved as a video
+   *   link's are. With `wordTimed`, or `slide` for a carousel's video, the copy `analyzeContent` kind `video`
+   *   downloaded is transcribed word by word: charged once, to whoever asks first, for what was heard, and free once
+   *   its words exist or are being made. The post's one video becomes its live transcript, which `getContent` then
+   *   reads; a carousel slide's stays with that slide. Price it first with `estimateTranscribeCost`. A long video can
+   *   answer `status: 'running'`: call this again with the same inputs to follow it. A post that cannot be
+   *   transcribed answers `failed` with why, or is refused (a 422 whose body carries its `code`).
    */
   async transcribe(request: TranscribeLinkRequest): Promise<LinkTranscription>
   async transcribe(request: TranscribeAudioRequest | TranscribePostRequest): Promise<Transcription>
@@ -699,18 +702,19 @@ export class ContentHero {
   }
 
   /**
-   * What `transcribe` would charge, running nothing. A tracked post's video is priced from its stored copy's length
-   * (0 when its words exist or are being made); an audio file from its own length (0 on the account's own ElevenLabs
+   * What `transcribe` would charge, running nothing. A tracked post's captions are a flat price (0 when saved), and
+   * with `wordTimed` or `slide` its video is priced from the stored copy's length (0 when its words exist or are being
+   * made); an audio file from its own length (0 on the account's own ElevenLabs
    * key). An audio file whose length cannot be read answers `creditsEstimate: null`: it is priced once transcribed.
    */
   async estimateTranscribeCost(
-    request: Pick<TranscribePostRequest, 'contentId' | 'slide'> | { audioUrl: string } | { videoUrl: string },
+    request: Pick<TranscribePostRequest, 'contentId' | 'slide' | 'wordTimed'> | { audioUrl: string } | { videoUrl: string },
   ): Promise<TranscribeCostEstimate> {
     const source = 'audioUrl' in request
       ? { audioUrl: request.audioUrl }
       : 'videoUrl' in request
         ? { videoUrl: request.videoUrl }
-        : { contentId: request.contentId, ...(request.slide !== undefined ? { slide: request.slide } : {}) }
+        : { contentId: request.contentId, ...(request.slide !== undefined ? { slide: request.slide } : {}), ...(request.wordTimed ? { wordTimed: true } : {}) }
     return this.request<TranscribeCostEstimate>('POST', '/api/v1/studio/transcribe', { ...source, getCost: true })
   }
 
@@ -1829,38 +1833,58 @@ export class ContentHero {
   }
 
   // -------------------------------------------------------------------------
-  // Tier lists (boards of library media ranked into tiers; a staff-only feature while it is built, refused for
-  // everyone else with 403 `feature_unavailable`). Archiving one is the cross-entity `archive()` with assetType 'tier_list'.
+  // Apps (tier lists, blind tests): four generic calls, `app` naming the app. Each app's fields are its own
+  // (`getAppSchema`), and every route comes from the app catalog the contract carries. Staff only for now (the server
+  // refuses everyone else with 403 `feature_unavailable`). Archiving and favoriting go through `archive()` and
+  // `favorite()`.
   // -------------------------------------------------------------------------
 
-  /** The account's tier lists, sorted by `sort` and `order`, a page at a time. Archived ones are left out unless `archived` is true. */
-  async listTierLists(options: ListTierListsOptions = {}): Promise<TierListListResult> {
+  /** The apps the caller may use. */
+  async listApps(): Promise<AppIndexEntry[]> {
+    const data = await this.request<{ apps: AppIndexEntry[] }>('GET', '/api/v1/apps')
+    return data.apps
+  }
+
+  /** One app's schema: what its list, read, create, change and export take. */
+  async getAppSchema(app: AppId): Promise<AppSchema> {
+    const data = await this.request<{ app: AppSchema }>('GET', `/api/v1/apps/${encodeURIComponent(app)}`)
+    return data.app
+  }
+
+  /** An app's items, sorted by `sort` and `order`, a page at a time. Archived ones are left out unless `archived` is true. */
+  async listAppItems<A extends AppId>(app: A, options: ListAppItemsOptions<A> = {}): Promise<AppItemListResult<A>> {
+    const entry = appRoute(app)
     const q = new URLSearchParams()
     if (options.archived) q.set('archived', 'true')
     if (options.search) q.set('search', options.search)
     setSort(q, options)
     setPage(q, options)
-    return this.request<TierListListResult>('GET', `/api/v1/tier-lists${queryOf(q)}`)
+    setFields(q, options.filters)
+    const data = await this.request<Record<string, unknown>>('GET', `/api/v1/${entry.noun}${queryOf(q)}`)
+    return { items: data[entry.listKey] as Array<AppItemTypes[A]['row']>, nextCursor: data.nextCursor as string | null }
   }
 
-  /** One tier list by id: its tiers, its tabs, one tab's items (the first, or `tabId`) and the standings. */
-  async getTierList(id: string, options: { tabId?: string } = {}): Promise<TierListDetail> {
+  /** One item of an app by id or short id. `options` are the app's read options. */
+  async getAppItem<A extends AppId>(app: A, itemId: string, options?: AppInputs[A]['options']): Promise<AppItemTypes[A]['item']> {
     const q = new URLSearchParams()
-    if (options.tabId) q.set('tabId', options.tabId)
-    const data = await this.request<{ tierList: TierListDetail }>('GET', `/api/v1/tier-lists/${encodeURIComponent(id)}${queryOf(q)}`)
-    return data.tierList
+    setFields(q, options)
+    return this.appItemRequest<A>(app, 'GET', `/${encodeURIComponent(itemId)}${queryOf(q)}`)
   }
 
-  /** Create a tier list, with its tiers and tabs when given. */
-  async createTierList(request: CreateTierListRequest): Promise<TierListDetail> {
-    const data = await this.request<{ tierList: TierListDetail }>('POST', '/api/v1/tier-lists', request)
-    return data.tierList
+  /** Create an item of an app. */
+  async createAppItem<A extends AppId>(app: A, item: AppInputs[A]['item']): Promise<AppItemTypes[A]['item']> {
+    return this.appItemRequest<A>(app, 'POST', '', item)
   }
 
-  /** Change a tier list, its tiers, tabs and items, or arrange one tab, in one call: a PATCH, where a field left out is left alone. */
-  async updateTierList(id: string, request: UpdateTierListRequest): Promise<TierListDetail> {
-    const data = await this.request<{ tierList: TierListDetail }>('PATCH', `/api/v1/tier-lists/${encodeURIComponent(id)}`, request)
-    return data.tierList
+  /** Change an item of an app: a PATCH, where a field left out is left alone. The app's schema states the apply order. */
+  async updateAppItem<A extends AppId>(app: A, itemId: string, changes: AppInputs[A]['changes']): Promise<AppItemTypes[A]['item']> {
+    return this.appItemRequest<A>(app, 'PATCH', `/${encodeURIComponent(itemId)}`, changes)
+  }
+
+  private async appItemRequest<A extends AppId>(app: A, method: string, path: string, body?: unknown): Promise<AppItemTypes[A]['item']> {
+    const entry = appRoute(app)
+    const data = await this.request<Record<string, unknown>>(method, `/api/v1/${entry.noun}${path}`, body)
+    return data[entry.itemKey] as AppItemTypes[A]['item']
   }
 
   // -------------------------------------------------------------------------
@@ -2485,16 +2509,16 @@ export class ContentHero {
   }
 
   /**
-   * Export tabs of a tier list as pictures in the library: one picture per tab, drawn as the board shows it when
-   * presented. Returns the export to wait on, as `startExport` does. Staff only.
+   * Export parts of an app item as pictures in the library, one per part, drawn as the app shows it when presented.
+   * Returns the export to wait on, as `startExport` does. Only an app whose schema says it is exportable. Staff only.
    */
-  async startTierListExport(tierListId: string, input: StartTierListExportInput = {}): Promise<ExportJob> {
-    return this.request<ExportJob>('POST', `/api/v1/tier-lists/${encodeURIComponent(tierListId)}/export`, input)
+  async exportAppItem(app: AppId, itemId: string, input: StartAppExportInput = {}): Promise<ExportJob> {
+    return this.request<ExportJob>('POST', appExportPath(app, itemId), input)
   }
 
-  /** What a tier list's pictures would cost on each place they can be drawn. Runs nothing and spends nothing. */
-  async getTierListExportCost(tierListId: string, input: Omit<StartTierListExportInput, 'getCost' | 'placement'> = {}): Promise<ExportQuote> {
-    return this.request<ExportQuote>('POST', `/api/v1/tier-lists/${encodeURIComponent(tierListId)}/export`, { ...input, getCost: true })
+  /** What an app item's pictures would cost on each place they can be drawn. Runs nothing and spends nothing. */
+  async getAppItemExportCost(app: AppId, itemId: string, input: Omit<StartAppExportInput, 'getCost' | 'placement'> = {}): Promise<ExportQuote> {
+    return this.request<ExportQuote>('POST', appExportPath(app, itemId), { ...input, getCost: true })
   }
 
   /**
@@ -2587,13 +2611,9 @@ export class ContentHero {
     }
   }
 
-  /** `startTierListExport`, then wait for the pictures, resolved like `exportProjectAndWait`. */
-  async exportTierListAndWait(
-    tierListId: string,
-    input: StartTierListExportInput = {},
-    options: WaitOptions = {},
-  ): Promise<ExportJob> {
-    const job = await this.startTierListExport(tierListId, input)
+  /** `exportAppItem`, then wait for the pictures, resolved like `exportProjectAndWait`. */
+  async exportAppItemAndWait(app: AppId, itemId: string, input: StartAppExportInput = {}, options: WaitOptions = {}): Promise<ExportJob> {
+    const job = await this.exportAppItem(app, itemId, input)
     if (job.status === 'completed' || job.status === 'failed') {
       if (job.status === 'failed') throw new GenerationFailedError(job.exportId, job.errorMessage ?? 'Export failed')
       return job
@@ -2858,6 +2878,32 @@ function setSort(q: URLSearchParams, sort: SortOptions<string>): void {
 /** One saved version's path. */
 function versionPath(projectId: string, versionId: string): string {
   return `/api/v1/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}`
+}
+
+/** The catalog entry an app's routes are built from: the contract's `apps`, so a new app needs no code here. */
+function appRoute(app: string): ContractApp {
+  const apps = AGENT_CONTRACT.apps ?? []
+  const entry = apps.find((a) => a.id === app)
+  if (!entry) throw new ContentHeroError(`There is no app named "${app}". The apps are: ${apps.map((a) => a.id).join(', ')}.`)
+  return entry
+}
+
+/** The path that exports one item of an app, refused for an app that does not export. */
+function appExportPath(app: string, itemId: string): string {
+  const entry = appRoute(app)
+  if (!entry.exportable) {
+    const exportable = (AGENT_CONTRACT.apps ?? []).filter((a) => a.exportable).map((a) => a.id)
+    throw new ContentHeroError(`The ${entry.id} app does not export. The apps that do: ${exportable.join(', ')}.`)
+  }
+  return `/api/v1/${entry.noun}/${encodeURIComponent(itemId)}/export`
+}
+
+/** An app's own query fields: a list joins with commas, the way the route splits it. */
+function setFields(q: URLSearchParams, fields: object | undefined): void {
+  for (const [name, value] of Object.entries(fields ?? {})) {
+    if (value === undefined || value === null) continue
+    q.set(name, Array.isArray(value) ? value.join(',') : String(value))
+  }
 }
 
 /** A listing's query string, with its `?`, or nothing when it has no parameters. */

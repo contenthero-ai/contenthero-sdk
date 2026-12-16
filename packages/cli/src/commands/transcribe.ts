@@ -6,9 +6,10 @@
  *   a user on their own ElevenLabs key is charged nothing.
  * - a public video page (`--video-url`: YouTube, Instagram, TikTok, X), read from its captions or audio. Priced flat by
  *   where the words come from and free once held; `--cost` prices it first.
- * - a tracked post's video (`--content-id`, `--slide` for a carousel's video) once `content analyze --kind video`
- *   has downloaded it, word by word. `--cost` prices it first. A long video runs past one request: this waits by
- *   asking again with the same post, which is free, and exits 4 when it is still running at the end of the wait.
+ * - a tracked post (`--content-id`), read from its captions with no download. With `--word-timed`, or `--slide` for a
+ *   carousel's video, the video `content analyze --kind video` downloaded is transcribed word by word. `--cost` prices
+ *   it first. A long video runs past one request: this waits by asking again with the same post, which is charged
+ *   once, and exits 4 when it is still running at the end of the wait.
  */
 
 import type { Command } from 'commander'
@@ -24,10 +25,11 @@ const TRANSCRIBE_TIMEOUT_SEC = 600
 export function registerTranscribe(program: Command): void {
   program
     .command('transcribe')
-    .description("Transcribe speech to text: an audio URL, a public video page with --video-url, or a tracked post's downloaded video with --content-id (spends credits; price it first with --cost)")
+    .description("Transcribe speech to text: an audio URL, a public video page with --video-url, or a tracked post with --content-id (spends credits; price it first with --cost)")
     .argument('[audioUrl]', 'public URL of the audio to transcribe (or name a video page with --video-url, or a post with --content-id)')
     .option('--video-url <url>', 'link to a public video page (YouTube, Instagram, TikTok, X) whose spoken words to transcribe')
-    .option('--content-id <id>', "the tracked post whose video to transcribe: its id or short id, its link, or the platform's own id for it, once content analyze --kind video has downloaded it")
+    .option('--content-id <id>', "the tracked post whose video's words to read: its id or short id, its link, or the platform's own id for it")
+    .option('--word-timed', "time each word, from the post's downloaded video (content analyze --kind video) instead of its captions (with --content-id)")
     .option('--slide <n>', "which video of a carousel post, by the 0-based slide content analyze reports (with --content-id)", toInt)
     .option('--cost', 'show what transcribing costs instead of transcribing (nothing runs, nothing is charged)')
     .option('--language <code>', 'ISO language hint for an audio file (auto-detected when omitted)')
@@ -41,6 +43,7 @@ export function registerTranscribe(program: Command): void {
         throw new CliError('Pass exactly one source: an audio URL, --video-url for a public video page, or --content-id for a tracked post.', EXIT.USAGE)
       }
       if (!contentId && opts.slide !== undefined) throw new CliError("--slide picks a carousel post's video: name the post with --content-id.", EXIT.USAGE)
+      if (!contentId && opts.wordTimed) throw new CliError("--word-timed times a tracked post's video: name the post with --content-id.", EXIT.USAGE)
       if (!audioUrl && (opts.language !== undefined || opts.diarize)) {
         throw new CliError("--language and --diarize apply to an audio file; a post's or a video page's language is detected from its speech.", EXIT.USAGE)
       }
@@ -56,7 +59,7 @@ export function registerTranscribe(program: Command): void {
       }
 
       if (contentId) {
-        const post = { contentId, ...(opts.slide !== undefined ? { slide: opts.slide as number } : {}) }
+        const post = { contentId, ...(opts.slide !== undefined ? { slide: opts.slide as number } : {}), ...(opts.wordTimed ? { wordTimed: true } : {}) }
         if (opts.cost) {
           emit(await client.estimateTranscribeCost(post), ctx, (e: TranscribeCostEstimate) => describeTranscribeCost(e))
           return
@@ -89,8 +92,8 @@ export function transcriptionHuman(t: Transcription): string {
   const post = transcriptionSource(t)
   const state = describeTranscriptionState(t)
   if (t.status === 'running') {
-    const again = `contenthero transcribe --content-id ${t.shortId ?? t.contentId}${t.slide !== undefined ? ` --slide ${t.slide}` : ''}`
-    return keyValues([['Status', `${state} Run \`${again}\` again to follow it, which is free.`], ...costRows(t.charge)])
+    const again = `contenthero transcribe --content-id ${t.shortId ?? t.contentId}${t.slide !== undefined ? ` --slide ${t.slide}` : t.wordTimed ? ' --word-timed' : ''}`
+    return keyValues([['Status', `${state} Run \`${again}\` again to follow it${t.wordTimed === false ? '. It is charged once.' : ', which is free.'}`], ...costRows(t.charge)])
   }
   if (t.status === 'failed') return keyValues([['Status', state ?? t.error], ...costRows(t.charge)])
   return keyValues([
@@ -102,6 +105,6 @@ export function transcriptionHuman(t: Transcription): string {
     ...(t.durationSeconds != null ? [['Duration (s)', t.durationSeconds] as [string, number]] : []),
     ...costRows(t.charge),
     ['Transcript', post && t.wordCount === 0 ? 'No speech was heard.' : t.transcript],
-    ...(post && t.slide === undefined ? [['Read it word-timed', `contenthero content get ${t.shortId ?? t.contentId} --transcript segments`] as [string, string]] : []),
+    ...(post && t.slide === undefined ? [[t.wordTimed === false ? 'Read it timed' : 'Read it word-timed', `contenthero content get ${t.shortId ?? t.contentId} --transcript segments`] as [string, string]] : []),
   ])
 }

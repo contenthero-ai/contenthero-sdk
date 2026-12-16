@@ -14,7 +14,14 @@ import {
   ANALYSIS_COPY_RESOLUTIONS,
   ANALYSIS_GRAINS,
   ANALYSIS_KINDS,
+  APP_ITEM_SORTS,
   ARCHIVE_ASSET_TYPES,
+  BLIND_TEST_ANSWER_ORIGINS,
+  BLIND_TEST_ENTRY_KINDS,
+  BLIND_TEST_PLAYABLE_RULES,
+  BLIND_TEST_RENDITION_STATES,
+  BLIND_TEST_SORTS,
+  BLIND_TEST_STEPS,
   CANVAS_ANCHORS,
   CANVAS_FITS,
   CARD_SORTS,
@@ -61,8 +68,12 @@ import {
   TRACKED_ACCOUNT_TYPES,
   TRANSCRIPT_GRAINS,
   TRANSCRIPT_GRANULARITIES,
+  type AppId,
+  type AppInputs,
   type ToolInput,
 } from './contract.generated.js'
+
+export type { AppId, AppInputs }
 
 /**
  * Reference inputs (image-to-image, video-to-video, frame conditioning).
@@ -206,6 +217,7 @@ export const LIST_SORTS = {
   spaces: SPACE_SORTS,
   styleLibraries: STYLE_LIBRARY_SORTS,
   tierLists: TIER_LIST_SORTS,
+  blindTests: BLIND_TEST_SORTS,
   comments: COMMENT_SORTS,
   content: CONTENT_SORTS,
   media: MEDIA_SORTS,
@@ -222,6 +234,9 @@ export type ProjectSort = SortFieldOf<'projects'>
 export type SpaceSort = SortFieldOf<'spaces'>
 export type StyleLibrarySort = SortFieldOf<'styleLibraries'>
 export type TierListSort = SortFieldOf<'tierLists'>
+export type BlindTestSort = SortFieldOf<'blindTests'>
+/** A field some app's item list sorts by; each app refuses one its own list does not declare. */
+export type AppItemSort = (typeof APP_ITEM_SORTS)[number]
 export type CommentSort = SortFieldOf<'comments'>
 export type ContentSort = SortFieldOf<'content'>
 /** A media listing sorts the library by its own fields, and a computer listing by the ones the contract adds for it. */
@@ -1147,16 +1162,19 @@ export interface TranscribeAudioRequest {
 }
 
 /**
- * Transcribe a tracked post's video, word by word, from the copy `analyzeContent` kind `video` downloaded. Price it
- * first with `estimateTranscribeCost`.
+ * Transcribe a tracked post: its video page's captions, with no download. With `wordTimed`, or `slide` for a
+ * carousel's video, the copy `analyzeContent` kind `video` downloaded is transcribed word by word. Price it first with
+ * `estimateTranscribeCost`.
  */
 export interface TranscribePostRequest {
   audioUrl?: never
   videoUrl?: never
-  /** The tracked post whose video to transcribe. */
+  /** The tracked post whose video's words to read. */
   contentId: string
   /** Which video of a carousel post, by its 0-based slide (as `analyzeContent` kind `video` reports it). */
   slide?: number
+  /** Time each word, from the downloaded video, instead of reading captions. */
+  wordTimed?: boolean
   /** A post's language is detected from its video. */
   languageCode?: never
   diarize?: never
@@ -1214,6 +1232,8 @@ interface TranscriptionSource {
   contentId?: string
   /** The carousel slide transcribed (0-based), for a carousel post's video. */
   slide?: number
+  /** For a post: whether its words are timed one by one, rather than read as captions. */
+  wordTimed?: boolean
   /**
    * What the run cost. An audio file is `free` only when the user's own ElevenLabs key covered it, in which case
    * the provider billed them directly. A post is charged once, to whoever asks first, for what was heard, and is free
@@ -1264,6 +1284,8 @@ export interface TranscribeCostEstimate extends Omit<CostEstimate, 'creditsEstim
   appUrl?: string
   /** The carousel slide priced (0-based), for a carousel post's video. */
   slide?: number
+  /** For a post: whether the price is for word timing from its downloaded video, rather than for its captions. */
+  wordTimed?: boolean
   /** The audio file priced, for an audio file. */
   audioUrl?: string
   /** The video link priced, for a video link. */
@@ -3506,6 +3528,8 @@ export interface ContentTranscript {
    * and its words are not, so no segment carries `words`.
    */
   wordTimed?: boolean
+  /** Only when `status` is `absent` or `failed`: the call that reads this post's words. */
+  next?: string
 }
 
 /** Full detail for one tracked post. */
@@ -5531,13 +5555,13 @@ export interface ExportQuote {
   cloud: { credits: number; estimatedSeconds: number }
 }
 
-/** Options for exporting a tier list: pictures of its tabs, one per tab. All optional. */
-export interface StartTierListExportInput {
-  /** The tabs to picture, each by its short id or UUID, or `standings` for the totals across every tab. Omitted, every tab in order. */
-  tabs?: string[]
+/** Options for exporting an app item as pictures, one per part. All optional. */
+export interface StartAppExportInput {
+  /** The parts to picture, as the app's schema lists them (a tier list: each tab by its short id or UUID, or `standings`). Omitted, every part in order. */
+  parts?: string[]
   /** A picture format the export catalog lists. Defaults to 'png'. */
   format?: string
-  /** The picture's size rung. A picture is never larger than the board's own size. Omitted, the best the plan allows; naming one above the plan is refused. */
+  /** The picture's size rung. A picture is never larger than the item's own size. Omitted, the best the plan allows; naming one above the plan is refused. */
   resolution?: string
   /** Keep the watermark. Defaults true; removing it is plan-gated. */
   watermark?: boolean
@@ -5551,7 +5575,7 @@ export interface StartTierListExportInput {
   driveAccountId?: string
   /** Where the pictures are drawn: 'device' (the default) is the user's own computer, free; 'cloud' spends credits and records your call as the user's approval. */
   placement?: 'device' | 'cloud'
-  /** Run nothing and answer what the pictures would cost on each (`ExportQuote`). Use `getTierListExportCost`. */
+  /** Run nothing and answer what the pictures would cost on each (`ExportQuote`). Use `getAppItemExportCost`. */
   getCost?: boolean
 }
 
@@ -6175,17 +6199,98 @@ export interface TierListDetail extends TierList {
   standings: TierListStanding[]
 }
 
-/** Options for `listTierLists`. */
-export interface ListTierListsOptions extends PageOptions, SortOptions<TierListSort> {
-  /** `true` lists ONLY archived tier lists. */
+// ---------------------------------------------------------------------------
+// Blind tests (comparisons of what different models made, played without knowing which made what)
+// ---------------------------------------------------------------------------
+
+/** What every blind test read carries. */
+export interface BlindTestFields {
+  id: string
+  shortId: string
+  name: string
+  description: string | null
+  steps: Array<(typeof BLIND_TEST_STEPS)[number]>
+  archived: boolean
+  favorite: boolean
+  createdAt: string
+  updatedAt: string
+  appUrl: string
+}
+
+/** A blind test as a listing shows it. */
+export interface BlindTestSummary extends BlindTestFields {
+  contestantCount: number
+  roundCount: number
+  entryCount: number
+  playable: boolean
+  /** Up to four cleaned copies from the first round with a picture, in an order unrelated to who made what. */
+  cover: Array<{ url: string; width: number | null; height: number | null }>
+}
+
+/** One entry of a round, as the person who built the test sees it. Who made it is sealed unless `includeAnswers` was asked for. */
+export interface BlindTestEntry {
+  id: string
+  kind: (typeof BLIND_TEST_ENTRY_KINDS)[number]
+  mediaId: string | null
+  media: { url: string; width: number | null; height: number | null; durationSeconds: number | null } | null
+  text: string | null
+  /** The state of the cleaned copy a player is served. Null for a text entry. */
+  rendition: { state: (typeof BLIND_TEST_RENDITION_STATES)[number]; error: string | null } | null
+  answer: { set: boolean; contestantId?: string; origin?: (typeof BLIND_TEST_ANSWER_ORIGINS)[number] }
+}
+
+/** A blind test with its contestants, rounds and entries, and whether it can be played. */
+export interface BlindTest extends BlindTestFields {
+  contestants: Array<{ id: string; name: string; modelId: string | null; color: string }>
+  rounds: Array<{ id: string; name: string; brief: string | null; entries: BlindTestEntry[] }>
+  playable: { ok: boolean; problems: Array<{ rule: (typeof BLIND_TEST_PLAYABLE_RULES)[number]; message: string; roundId?: string; entryId?: string }> }
+}
+
+// ---------------------------------------------------------------------------
+// Apps (the items the generic app calls read and write)
+// ---------------------------------------------------------------------------
+
+/** What an app's item reads back, in full and as a listing row. */
+export interface AppItemTypes {
+  'tier-list': { item: TierListDetail; row: TierList }
+  'blind-test': { item: BlindTest; row: BlindTestSummary }
+}
+
+/** One app of the catalog. */
+export interface AppIndexEntry {
+  id: AppId
+  name: string
+  noun: string
+  blurb: string
+  exportable: boolean
+}
+
+/** One app's schema, as `getAppSchema` answers it: every part as JSON Schema, with the notes an agent needs. */
+export interface AppSchema extends AppIndexEntry {
+  itemKey: string
+  listKey: string
+  audience: 'staff' | 'everyone'
+  list: { filters: Record<string, unknown>; sorts: string[]; defaultSort: { sort: string; order: SortOrder } }
+  get: { options: Record<string, unknown> }
+  create: { item: Record<string, unknown> }
+  update: { changes: Record<string, unknown>; applyOrder: string[] }
+  export?: { body: Record<string, unknown> }
+  notes: string[]
+}
+
+/** Options for `listAppItems`. */
+export interface ListAppItemsOptions<A extends AppId = AppId> extends PageOptions, SortOptions<AppItemSort> {
+  /** `true` lists ONLY archived items. */
   archived?: boolean
   /** A name search. */
   search?: string
+  /** The filters this app adds, as its schema lists them. */
+  filters?: AppInputs[A]['filters']
 }
 
-/** Result of `listTierLists`. */
-export interface TierListListResult extends Paged {
-  tierLists: TierList[]
+/** Result of `listAppItems`. */
+export interface AppItemListResult<A extends AppId = AppId> extends Paged {
+  items: Array<AppItemTypes[A]['row']>
 }
 
 /** Where a tier, tab or item goes among its siblings: next to one, or at an end. */
@@ -6193,74 +6298,6 @@ export interface TierListPlacement {
   afterId?: string
   beforeId?: string
   position?: 'top' | 'bottom'
-}
-
-/** A tier as a request writes it. */
-export interface TierListTierInput {
-  label: string
-  name?: string | null
-  points?: number
-  color: string
-}
-
-/** One piece of media to place. `tier` is a tier id or label; left out or null it is Unranked. */
-export interface TierListItemInput {
-  /** The library media to place. Name this or `url`. */
-  mediaId?: string
-  /** Instead of `mediaId`: the address of a file in the library, as the media picker gives it. */
-  url?: string
-  label?: string | null
-  caption?: string | null
-  tier?: string | null
-}
-
-/** A tab as a request writes it. */
-export interface TierListTabInput {
-  name?: string
-  items?: TierListItemInput[]
-}
-
-/** Input to `createTierList`. */
-export interface CreateTierListRequest {
-  name: string
-  description?: string | null
-  width?: number
-  height?: number
-  showPoints?: boolean
-  tiers?: TierListTierInput[]
-  tabs?: TierListTabInput[]
-}
-
-/** Input to `updateTierList`: a PATCH, where a field left out is left alone. Parts apply in order and a refusal stops the rest. */
-export interface UpdateTierListRequest {
-  name?: string
-  description?: string | null
-  width?: number
-  height?: number
-  showPoints?: boolean
-  /** An image from the library as the cover of the tier list card, by its media id, or null to remove the cover. */
-  coverMediaId?: string | null
-  /** Instead of `coverMediaId`: the address of an image in the library, as the media picker gives it. */
-  coverUrl?: string
-  /** Where the cover is framed, as percentages of its width and height from 0 to 100, or null for the center. Needs a cover. */
-  coverPosition?: { x: number; y: number } | null
-  tiers?: {
-    add?: Array<TierListTierInput & TierListPlacement>
-    update?: Array<{ id: string; label?: string; name?: string | null; points?: number; color?: string } & TierListPlacement>
-    remove?: string[]
-  }
-  tabs?: {
-    add?: Array<TierListTabInput & TierListPlacement>
-    update?: Array<{ id: string; name?: string } & TierListPlacement>
-    remove?: string[]
-  }
-  items?: {
-    add?: Array<TierListItemInput & { tabId: string }>
-    update?: Array<{ id: string; label?: string | null; caption?: string | null; tier?: string | null } & TierListPlacement>
-    remove?: string[]
-  }
-  /** Arrange one whole tab in one step, against the revision you read. Applied last. */
-  arrangement?: { tabId: string; baseRevision: number; placements: Array<{ itemId: string; tier: string | null }> }
 }
 
 // ---------------------------------------------------------------------------

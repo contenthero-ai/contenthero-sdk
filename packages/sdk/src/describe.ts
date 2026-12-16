@@ -996,6 +996,11 @@ export function describeTranscribeCost(est: TranscribeCostEstimate): string {
       : `Transcribing this video costs ${credits(est.creditsEstimate ?? 0)}, a flat price set by where its words come from. Nothing ran and nothing was charged.`
   }
   const what = transcriptionSource(est) ?? 'this post'
+  if (est.wordTimed === false) {
+    return est.creditsEstimate === 0
+      ? `The words of ${what} are already saved: transcribing it costs 0 credits. Nothing ran and nothing was charged.`
+      : `Reading the captions of ${what} costs ${credits(est.creditsEstimate ?? 0)}, a flat price set by where its words come from. Nothing ran and nothing was charged.`
+  }
   return est.creditsEstimate === 0
     ? `The words of ${what} already exist or are being made: transcribing it costs 0 credits. Nothing ran and nothing was charged.`
     : `Transcribing ${what} costs ${credits(est.creditsEstimate ?? 0)}, priced from its video's length and charged for what is heard. Nothing ran and nothing was charged.`

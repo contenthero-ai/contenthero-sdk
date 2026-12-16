@@ -917,21 +917,51 @@ test('startExport POSTs to /api/v1/projects/:id/export', async () => {
   assert.equal(job.status, 'rendering')
 })
 
-test('startTierListExport POSTs the tabs to /api/v1/tier-lists/:id/export', async () => {
+test('exportAppItem POSTs the parts to the app route the catalog names', async () => {
   const { fetch, calls } = stubFetch([{ status: 202, body: { exportId: 'exp1', status: 'rendering' } }])
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
-  const job = await client.startTierListExport('t 1', { tabs: ['a', 'standings'], folderId: 'f1' })
+  const job = await client.exportAppItem('tier-list', 't 1', { parts: ['a', 'standings'], folderId: 'f1' })
   assert.equal(calls[0]?.url, 'https://example.test/api/v1/tier-lists/t%201/export')
   assert.equal(calls[0]?.init?.method, 'POST')
-  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { tabs: ['a', 'standings'], folderId: 'f1' })
+  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { parts: ['a', 'standings'], folderId: 'f1' })
   assert.equal(job.status, 'rendering')
 })
 
-test('exportTierListAndWait returns immediately when the pictures are already done', async () => {
+test('exportAppItemAndWait returns immediately when the pictures are already done', async () => {
   const { fetch } = stubFetch([{ status: 202, body: { exportId: 'exp1', status: 'completed', outputUrl: 'https://x/o.png' } }])
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
-  const job = await client.exportTierListAndWait('t1')
+  const job = await client.exportAppItemAndWait('tier-list', 't1')
   assert.equal(job.outputUrl, 'https://x/o.png')
+})
+
+test('an app that does not export is refused before any request', async () => {
+  const { fetch, calls } = stubFetch([])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  await assert.rejects(client.exportAppItem('blind-test', 'b1'), /tier-list/)
+  assert.equal(calls.length, 0)
+})
+
+test('listAppItems sends filters as query fields and reads the app\'s list key', async () => {
+  const { fetch, calls } = stubFetch([{ status: 200, body: { blindTests: [{ id: 'b1' }], nextCursor: 'c' } }])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  const page = await client.listAppItems('blind-test', { search: 'x', limit: 5, sort: 'name', order: 'asc' })
+  assert.equal(calls[0]?.url, 'https://example.test/api/v1/blind-tests?search=x&sort=name&order=asc&limit=5')
+  assert.deepEqual(page, { items: [{ id: 'b1' }], nextCursor: 'c' })
+})
+
+test('getAppItem, createAppItem and updateAppItem use the app route and unwrap the item', async () => {
+  const { fetch, calls } = stubFetch([
+    { status: 200, body: { tierList: { id: 't1' } } },
+    { status: 201, body: { tierList: { id: 't2' } } },
+    { status: 200, body: { blindTest: { id: 'b1' } } },
+  ])
+  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
+  assert.deepEqual(await client.getAppItem('tier-list', 't1', { include: ['items:all'] }), { id: 't1' })
+  assert.deepEqual(await client.createAppItem('tier-list', { name: 'n' }), { id: 't2' })
+  assert.deepEqual(await client.updateAppItem('blind-test', 'b1', { name: 'm' }), { id: 'b1' })
+  assert.equal(calls[0]?.url, 'https://example.test/api/v1/tier-lists/t1?include=items%3Aall')
+  assert.equal(calls[1]?.url, 'https://example.test/api/v1/tier-lists')
+  assert.equal(calls[2]?.init?.method, 'PATCH')
 })
 
 test('getExport GETs /api/v1/exports/:id', async () => {

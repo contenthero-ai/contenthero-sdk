@@ -135,8 +135,23 @@ export interface ContractSchema {
   [key: string]: unknown
 }
 
+/** One app of the generic app tools: how its items are addressed. Its field schemas travel beside these. */
+export interface ContractApp {
+  id: string
+  name: string
+  noun: string
+  blurb: string
+  itemKey: string
+  listKey: string
+  audience: 'staff' | 'everyone'
+  exportable: boolean
+  [key: string]: unknown
+}
+
 export interface AgentContract {
   tools: readonly ContractTool[]
+  /** The apps of the generic app tools. Absent in an older contract. */
+  apps?: readonly ContractApp[]
   vocabularies: Record<string, readonly string[]>
   /** Values of a vocabulary that only a staff feature offers, by the vocabulary's name. Absent in an older contract. */
   staffValues?: Record<string, readonly string[]>
@@ -157,6 +172,15 @@ export interface ToolInputs {
 ${doc.tools.map((t) => `  ${key(t.name)}: ${tsType(t.inputSchema, t.name)}`).join('\n')}
 }
 export type ToolInput<N extends ContractToolName> = ToolInputs[N]
+
+export type AppId = ${(doc.apps ?? []).map((a) => lit(a.id)).join(' | ') || 'never'}
+
+/** What each app's generic calls take: the app's own list filters, read options, new item, changes and export fields. */
+export interface AppInputs {
+${(doc.apps ?? [])
+  .map((a) => `  ${key(a.id)}: { filters: ${tsType(a.list.filters, a.id)}; options: ${tsType(a.get.options, a.id)}; item: ${tsType(a.create.item, a.id)}; changes: ${tsType(a.update.changes, a.id)}; export: ${a.export ? tsType(a.export.body, a.id) : 'never'} }`)
+  .join('\n')}
+}
 
 /** A tool's description for one audience. The in-app agent reads its own wording where the contract declares one. */
 export function toolDescription(name: ContractToolName, audience: 'mcp' | 'in-app' = 'mcp'): string {

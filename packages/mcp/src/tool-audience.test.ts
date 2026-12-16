@@ -24,8 +24,8 @@ async function listed(isStaff?: (extra: ToolExtra) => boolean | Promise<boolean>
 }
 
 test('the contract marks the tier list tools for staff, and nothing else', () => {
-  assert.deepEqual([...STAFF_TOOLS].sort(), ['create_tier_list', 'export_tier_list', 'get_tier_list', 'list_tier_lists', 'update_tier_list'])
-  assert.equal(toolAudience('list_tier_lists' as ContractToolName), 'staff')
+  assert.deepEqual([...STAFF_TOOLS].sort(), ['create_app_item', 'get_app_item', 'list_app_items', 'update_app_item'])
+  assert.equal(toolAudience('list_app_items' as ContractToolName), 'staff')
   assert.equal(toolAudience('list_media' as ContractToolName), undefined)
 })
 

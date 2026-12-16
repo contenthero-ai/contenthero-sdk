@@ -365,6 +365,7 @@ export function registerContent(program: Command): void {
           } else {
             out += head + '\n' + (t.text ?? '  (none stored)')
           }
+          if (t.next) out += `\n  ${t.next}`
         }
         // Availability always prints: the section names are the vocabulary --analysis-sections accepts.
         const post = { contentId: c.id, shortId: c.shortId ?? undefined }

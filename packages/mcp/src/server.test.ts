@@ -2046,6 +2046,14 @@ test('transcribe returns the transcript text', async () => {
 })
 
 
+test('transcribe: a post read from its captions is not called word-timed', async () => {
+  const mcp = await connect(fakeClient({ transcribe: async () => ({ status: 'completed', contentId: 'c1', wordTimed: false, transcript: 'one two', wordCount: 2, durationSeconds: 10 }) }))
+  const res = await mcp.callTool({ name: 'transcribe', arguments: { contentId: 'c1' } })
+  const text = (res.content as Array<{ text: string }>)[0]!.text
+  assert.match(text, /returns it timed\./)
+  assert.doesNotMatch(text, /word-timed/)
+})
+
 test('transcribe a tracked post: priced with getCost, followed while it runs, word-timed once done', async () => {
   const calls = []
   const mcp = await connect(
@@ -4057,7 +4065,7 @@ test("get_schema kind 'effect' lists the effects, reads one by name, and refuses
   assert.match(one, /Keyframeable on a clip \(effects\.<id>\.<param>\): radius/)
   const refused = await mcp.callTool({ name: 'get_schema', arguments: { kind: 'export', name: 'glow' } })
   assert.ok(refused.isError)
-  assert.match(refused.content[0].text, /kind 'export' takes no name; it belongs to kinds 'effect', 'timeline' and 'layer'\./)
+  assert.match(refused.content[0].text, /kind 'export' takes no name; it belongs to kinds 'effect', 'timeline', 'layer' and 'app'\./)
   assert.deepEqual(asked, ['list', 'get glow'])
 })
 
@@ -5245,7 +5253,6 @@ const SPENDING_CALLS = {
   analyze_content: { contentId: 'c1' },
   import: { url: 'https://www.youtube.com/watch?v=x' },
   export: { projectId: 'p1', format: 'mp4' },
-  export_tier_list: { tierListId: 't1' },
 }
 
 test('every tool that spends reports its cost the same way', async () => {
@@ -5263,7 +5270,7 @@ test('every tool that spends reports its cost the same way', async () => {
       analyzeContent: async () => ({ contentId: 'c1', analysis: { status: 'complete', sections: [], data: {} }, charge: CHARGE }),
       addBrandKnowledge: async () => ({ item: { id: 'kn1', title: 'a note', sourceType: 'text' }, charge: CHARGE }),
       exportProjectAndWait: async () => ({ exportId: 'x1', shortId: 'Exp00001', appUrl: 'https://app/x1', status: 'completed', outputUrl: 'https://cdn/x1.mp4', shareUrl: null, charge: CHARGE }),
-      exportTierListAndWait: async () => ({ exportId: 'x2', shortId: 'Exp00002', appUrl: 'https://app/x2', status: 'completed', outputUrl: 'https://cdn/x2.png', shareUrl: null, charge: CHARGE }),
+      exportAppItemAndWait: async () => ({ exportId: 'x2', shortId: 'Exp00002', appUrl: 'https://app/x2', status: 'completed', outputUrl: 'https://cdn/x2.png', shareUrl: null, charge: CHARGE }),
       import: async () => ({ outputId: 'im1', shortId: 'Imp00001', appUrl: 'https://app/m/Imp00001', url: 'https://cdn/v.mp4', alreadyExisted: false, contentType: 'video', charge: CHARGE }),
     }),
   )
