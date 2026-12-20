@@ -1976,7 +1976,7 @@
             "type": "array"
           },
           "referenceVideos": {
-            "description": "Video references (URL or output id).",
+            "description": "Video references (URL or output id). In an input mode that takes both a source video and reference videos, the first is the source video.",
             "items": {
               "type": "string"
             },
@@ -2039,7 +2039,7 @@
             "x-dynamic": true
           },
           "voiceId": {
-            "description": "For a lip sync model: the voice that speaks the script (list_voices names them).",
+            "description": "For a lip sync model: the voice that speaks the script. Any voice id from list_voices or get_voice, saved or from the library.",
             "type": "string"
           },
           "voiceName": {
@@ -2452,7 +2452,7 @@
             "type": "string"
           },
           "voiceId": {
-            "description": "For a speech model: the voice id (list_voices names them).",
+            "description": "For a speech model: any voice id from list_voices or get_voice, saved or from the library.",
             "type": "string"
           },
           "voiceName": {
@@ -2864,7 +2864,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List media you can place. With no `source`, or a library source, it reads the account's own files: every file, or one part of the library, each item naming the part it is in. With `source` stock it reads the stock catalog instead: licensed photos, videos, GIFs, stickers and built-in sounds that are not the account's files until used. A stock read names one `collection` and may take a `query`; it comes back in the catalog's own order and does not take the library's filters or sort. Every item shows its media id, its name and its resolved URL. Place an item by its media id. Call get_media to SEE an item (image blocks), or view to see a clip's frames. With `source` computer it reads the user's own computer through the ContentHero app, one folder level per page, by name, size and modified date, newest first unless sorted otherwise, under `computerItems` instead of `media`. With neither `folder` nor `path` it lists the folders the user shared. Pass `path` to name a folder on the computer (the home folder may be written as ~), or `folder` with an item's `ref` to open a folder the listing gave; pass a file's or folder's `ref` to import as `localRef` to add it. The first time you name a folder the user has not allowed, the app asks them, and the read waits for the answer; a folder allowed once or always can be browsed further with its refs. A computer reads nothing the user did not allow, and nothing searches the whole disk. A stock page can hold fewer items than asked, and repeating a read can return different items; only an absent `nextCursor` means there are no more."
+        "mcp": "List media you can place. With no `source`, or a library source, it reads the account's own files: every file, or one part of the library, each item naming the part it is in. Archived files are left out unless archived is set. With `source` stock it reads the stock catalog instead: licensed photos, videos, GIFs, stickers and built-in sounds that are not the account's files until used. A stock read names one `collection` and may take a `query`; it comes back in the catalog's own order and does not take the library's filters or sort. Every item shows its media id, its name and its resolved URL. Place an item by its media id. Call get_media to SEE an item (image blocks), or view to see a clip's frames. With `source` computer it reads the user's own computer through the ContentHero app, one folder level per page, by name, size and modified date, newest first unless sorted otherwise, under `computerItems` instead of `media`. With neither `folder` nor `path` it lists the folders the user shared. Pass `path` to name a folder on the computer (the home folder may be written as ~), or `folder` with an item's `ref` to open a folder the listing gave; pass a file's or folder's `ref` to import as `localRef` to add it. The first time you name a folder the user has not allowed, the app asks them, and the read waits for the answer; a folder allowed once or always can be browsed further with its refs. A computer reads nothing the user did not allow, and nothing searches the whole disk. A stock page can hold fewer items than asked, and repeating a read can return different items; only an absent `nextCursor` means there are no more."
       },
       "effect": "read",
       "group": "media",
@@ -3184,7 +3184,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Semantically search the account's editable media library (their generated creations, uploads, stock they have used, and brand assets) by describing the content in natural language. Returns matching assets ranked by relevance, each with its media kind, a description, tags, and, for videos, the timestamps of the specific scenes that matched, so a precise moment can be located. Use this to find existing material to place, reference, or build with, rather than generating new media, whenever the user refers to footage, images, audio, or clips they already have. Optionally restrict results to specific media kinds. This searches only the account's own usable library, never inspiration, published posts, or knowledge. To browse stock they have not used, call list_media with source stock. Call get_media to SEE a match (image blocks), or view to see a clip's frames."
+        "mcp": "Semantically search the account's editable media library (their generated creations, uploads, stock they have used, and brand assets) by describing the content in natural language. Returns matching assets ranked by relevance, each with its media kind, a description, tags, and, for videos, the timestamps of the specific scenes that matched, so a precise moment can be located. Use this to find existing material to place, reference, or build with, rather than generating new media, whenever the user refers to footage, images, audio, or clips they already have. Optionally restrict results to specific media kinds. This searches only the account's own usable library, never inspiration, published posts, or knowledge. Archived files are left out. To browse stock they have not used, call list_media with source stock. Call get_media to SEE a match (image blocks), or view to see a clip's frames."
       },
       "effect": "read",
       "group": "media",
@@ -3244,7 +3244,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Bring something into your own library or a new project. Pass exactly one source, and what comes back follows it. localPath (a file or folder on the user's computer) adds images, video and audio to the library while the files stay on that computer, through the ContentHero app, free; the app asks the person before it opens a folder they have not allowed yet, and a path they decline is refused. The app must be open, and computer names which computer when more than one is open. url: a file address (an image, video or audio file) becomes a file of your own in the library, as an upload does, free; a video page address on a supported site becomes one too, and spends credits: the most its download may cost is held and it is charged for what arrived. An imported file is named by fileName, or else by the name its source gives the file, and is renamed, described and filed into folders like any upload. pptxUrl (a PowerPoint or Google Slides file) or canvaDesignId (a Canva design, through the account's Canva connection) becomes a new canvas project with editable layers, free; cardId links it to its card in the same call. Pass getCost to see what an import would spend first, and for localPath how many files and how much storage it would use: nothing is added and nothing is charged. Imported media is referenced by its outputId in generate_* and on a card via update_card. A media import still running at the end of the call returns pending: wait for it with get_status, which answers with the imported file's own media id (for localPath, kind add, with the media ids and counts). A tracked post's video is not imported: analyze_content with kind video downloads it for analysis. Scopes: library:write for a url or localPath, editor:write for a project (and planner:write with cardId)."
+        "mcp": "Bring something into your own library or a new project. Pass exactly one source, and what comes back follows it. localPath (a file or folder on the user's computer) adds images, video and audio to the library while the files stay on that computer, through the ContentHero app, free; the app asks the person before it opens a folder they have not allowed yet, and a path they decline is refused. The app must be open, and computer names which computer when more than one is open. url: a file address (an image, video or audio file) becomes a file of your own in the library, as an upload does, free; a video page address on a supported site becomes one too, and spends credits: the most its download may cost is held and it is charged for what arrived. An imported file is named by fileName, or else by the name its source gives the file, and is renamed, described and filed into folders like any upload. pptxUrl (a PowerPoint or Google Slides file) or canvaDesignId (a Canva design, through the account's Canva connection) becomes a new canvas project with editable layers, free; cardId links it to its card in the same call. resolution (a page address only) is the most detail to take, the video's shorter side in pixels, default 1080. Pass getCost to see what an import would spend first, with the levels the page offers and each one's price in quote (an address that cannot be imported is refused there, before anything is held), and for localPath how many files and how much storage it would use: nothing is added and nothing is charged. Imported media is referenced by its outputId in generate_* and on a card via update_card. A media import still running at the end of the call returns pending: wait for it with get_status, which answers with the imported file's own media id (for localPath, kind add, with the media ids and counts). A tracked post's video is not imported: analyze_content with kind video downloads it for analysis. Scopes: library:write for a url or localPath, editor:write for a project (and planner:write with cardId)."
       },
       "effect": "create",
       "group": "media",
@@ -3285,6 +3285,12 @@
             "description": "A PowerPoint or Google Slides file address: imported into a new canvas project.",
             "type": "string"
           },
+          "resolution": {
+            "description": "With url, a video page: the most detail to take, as the video's shorter side in pixels (for example 720 or 1080). Default 1080. getCost lists the levels the page offers with their prices.",
+            "maximum": 4320,
+            "minimum": 1,
+            "type": "integer"
+          },
           "title": {
             "description": "With pptxUrl or canvaDesignId: the new project's title.",
             "type": "string"
@@ -3308,7 +3314,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Download any file of the account's out of ContentHero to keep: a generation (every output, or one output by its -<n> media id), an upload, an import, a library file, or a project's export, named by its media id or export id. Answers each file's name and a save link that names the file, needs no sign-in and does not expire: fetch the link for the file itself. Free: it reads what is already stored. A file not made yet is refused with the step that follows it."
+        "mcp": "Download any file of the account's out of ContentHero to keep: a generation (every output, or one output by its -<n> media id), an upload, an import, a library file, or a project's export, named by its media id or export id. Answers each file's name and a save link that names the file, needs no sign-in and does not expire: fetch the link for the file itself. Also takes a tracked post (its id, short id, link or platform id): its stored video at the best detail held, as a short lived save link that stops working after 15 minutes (ask again for a new one); a carousel comes as one zip of its stored slides, its videos and images, and names each slide it could not hold with why (missing). Free: it reads what is already stored, and never downloads. A file not made yet, or a post video with no stored copy, is refused with the step that follows it (analyze_content kind video)."
       },
       "effect": "read",
       "group": "media",
@@ -3316,7 +3322,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "A media id (a generation, -<n> for one of its outputs, an upload, an import, a library file) or an export id.",
+            "description": "A media id (a generation, -<n> for one of its outputs, an upload, an import, a library file), an export id, or a tracked post.",
             "type": "string"
           }
         },
@@ -3337,7 +3343,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Begin uploading local files as library media. Takes each file's name, type and size in bytes, and answers for each an upload target, which is a temporary write permission and not a media address. A single target: PUT the whole file to its url with exactly its headers. A multipart target: the file goes in parts of the size it states, each signed with sign_upload_parts; PUT each part to its url and keep the ETag header of the store's answer. Then call complete_upload once for the batch. The finished media is referenced by its outputId in generate_* and on a card via update_card. Besides images, video, audio and documents, it takes JSON data files and 3D models: binary glTF (.glb) or a self-contained .gltf (buffers and images inline as data: URIs). For a file already at a public address, use import. Requires the library:write scope."
+        "mcp": "Begin uploading local files as library media. Takes each file's name, type and size in bytes, and answers for each an upload target, which is a temporary write permission and not a media address. A single target: PUT the whole file to its url with exactly its headers. A multipart target: the file goes in parts of the size it states, each signed with sign_upload_parts; PUT each part to its url and keep the ETag header of the store's answer. Then call complete_upload once for the batch. The finished media is referenced by its outputId in generate_*, in add_brand_knowledge, and on a card via update_card. Besides images, video, audio and documents, it takes JSON data files and 3D models: binary glTF (.glb) or a self-contained .gltf (buffers and images inline as data: URIs). For a file already at a public address, use import. Requires the library:write scope."
       },
       "effect": "create",
       "group": "media",
@@ -4157,7 +4163,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Archive or UNarchive an asset: pass archived:false to restore it (default true). ContentHero never hard-deletes, so this is always reversible. For one output of a generation, pass its mediaId (a1B2c3D4-2 for one output of several). For anything else, pass assetType + id (card, brand_kit, brand_kit_section, project, space, template, style_library). Archiving is a timestamp and nothing else is touched, so a scheduled card restores as scheduled. Requires the favorites:write scope. Idempotent in both directions."
+        "mcp": "Archive or UNarchive an item: pass archived:false to restore it (default true). Pass assetType + id (card, brand_kit, brand_kit_section, project, space, template, style_library, voice). A voice is named by its voiceId: archiving removes it from the account's voices and deletes nothing at ElevenLabs. Archiving hides the item and keeps it: it is a timestamp and nothing else is touched, so a scheduled card restores as scheduled. A media file is not archived: move it to the Trash with trash. Requires the favorites:write scope. Idempotent in both directions."
       },
       "effect": "destructive",
       "group": "media",
@@ -4169,7 +4175,7 @@
             "type": "boolean"
           },
           "assetType": {
-            "description": "The kind of asset, for anything that is not media. Pass with id.",
+            "description": "The kind of item.",
             "enum": [
               "card",
               "brand_kit",
@@ -4178,20 +4184,21 @@
               "space",
               "template",
               "style_library",
+              "voice",
               "tier_list",
               "blind_test"
             ],
             "type": "string"
           },
           "id": {
-            "description": "The asset's id, with assetType.",
-            "type": "string"
-          },
-          "mediaId": {
-            "description": "A generated output's media id. A bare id for a generation with several outputs is refused with their media ids listed.",
+            "description": "The item's id.",
             "type": "string"
           }
         },
+        "required": [
+          "assetType",
+          "id"
+        ],
         "type": "object"
       },
       "name": "archive",
@@ -4199,6 +4206,41 @@
         "favorites:write"
       ],
       "title": "Archive"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": {
+        "mcp": "Move a media file to the Trash, or restore it with trashed:false. Pass its mediaId: an upload, any other library file, or one output of a generation (a1B2c3D4-2 for one output of several). It is the same Trash the app uses: the file stops counting toward storage at once, can be restored for 30 days, and is then removed for good. A file that a project or card still uses is not removed while it is used. Cards, projects and other items that are not files are archived, never trashed. Requires the library:write scope. Idempotent in both directions."
+      },
+      "effect": "destructive",
+      "group": "media",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "mediaId": {
+            "description": "A media item's id: an upload or any other file in the library, or a generation's output. A bare id for a generation with several outputs is refused with their media ids listed.",
+            "type": "string"
+          },
+          "trashed": {
+            "description": "Default true. Pass false to RESTORE it from the Trash.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mediaId"
+        ],
+        "type": "object"
+      },
+      "name": "trash",
+      "scopes": [
+        "library:write"
+      ],
+      "title": "Trash"
     },
     {
       "annotations": {
@@ -5155,26 +5197,125 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List the account's saved voices (favorites first). Set favorited=true to show only favorites. Each has a voiceId for generate_video with a lip-sync model and for generate_audio (TTS). Call get_voice for full detail."
+        "mcp": "List voices for speech and lip sync. By default the account's saved voices (favorites first, then most recently used); scope library searches the ElevenLabs Voice Library. Filter by search, language, accent, gender, age, use case and category. Any voiceId works in generate_audio and in generate_video with a lip sync model, saved or from the library; using one saves it to the account. rateMultiplier, when set, multiplies the price of a generation with that voice. Call get_voice for full detail."
       },
       "effect": "read",
       "group": "characters",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "accent": {
+            "description": "Accents, such as american or british.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "age": {
+            "description": "young, middle_aged or old.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "description": "saved: premade, library, clone, professionalClone, designed. library: professional, highQuality, famous.",
+            "items": {
+              "enum": [
+                "premade",
+                "library",
+                "clone",
+                "professionalClone",
+                "designed",
+                "professional",
+                "highQuality",
+                "famous"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "cursor": {
             "description": "The previous page's cursor.",
             "type": "string"
           },
+          "descriptive": {
+            "description": "Words for how the voice sounds, such as calm (scope library).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "favorited": {
-            "description": "Only favorited voices.",
+            "description": "Only favorited voices (scope saved).",
             "type": "boolean"
+          },
+          "featured": {
+            "description": "Only ElevenLabs' featured voices (scope library).",
+            "type": "boolean"
+          },
+          "gender": {
+            "description": "male, female or neutral.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "language": {
+            "description": "Language codes, such as en or de. Any of them matches.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "limit": {
             "description": "How many to return.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
+          },
+          "locale": {
+            "description": "A locale, such as en-US (scope library).",
+            "type": "string"
+          },
+          "order": {
+            "description": "The sort direction.",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "saved (default): the account's voices. library: the ElevenLabs Voice Library.",
+            "enum": [
+              "saved",
+              "library"
+            ],
+            "type": "string"
+          },
+          "search": {
+            "description": "Words in the name or description.",
+            "type": "string"
+          },
+          "sort": {
+            "description": "The field to sort by.",
+            "enum": [
+              "lastUsedAt",
+              "name",
+              "createdAt",
+              "trending",
+              "clonedByCount",
+              "usage1y"
+            ],
+            "type": "string"
+          },
+          "useCase": {
+            "description": "What the voice suits, such as narration or social_media.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -5191,7 +5332,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Get one voice by its voiceId: provider, traits (accent/language/gender/age), description, and a preview URL."
+        "mcp": "Get any voice by its voiceId, saved or from the ElevenLabs Voice Library: traits, preview URL, verified languages, price multiplier, the delivery settings a generation uses by default, and whether it is usable."
       },
       "effect": "read",
       "group": "characters",
@@ -5199,7 +5340,7 @@
         "additionalProperties": false,
         "properties": {
           "voiceId": {
-            "description": "The voice id from list_voices.",
+            "description": "The voice id.",
             "type": "string"
           }
         },
@@ -5211,6 +5352,43 @@
       "name": "get_voice",
       "scopes": [],
       "title": "Get Voice"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": {
+        "mcp": "Save a voice to the account's voices, or rename a saved one. Takes any voiceId, including one from the ElevenLabs Voice Library, and brings back an archived voice. Requires the library:write scope."
+      },
+      "effect": "update",
+      "group": "characters",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The account's own name for the voice.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "voiceId": {
+            "description": "The voice id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "voiceId"
+        ],
+        "type": "object"
+      },
+      "name": "save_voice",
+      "scopes": [
+        "library:write"
+      ],
+      "title": "Save Voice"
     },
     {
       "annotations": {
@@ -7668,7 +7846,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Add an item to a brand kit's knowledge base so it can be searched later. This is how the brand's knowledge grows over time: capture a lesson learned, a brand decision, an asset description, an article, or a video. Source can be text (a note), url (a page to scrape), youtube (a video transcript), or file. For a file, pass either fileData (base64, best for small documents and images) or fileUrl (a hosted URL the server fetches, needed for large files and video/audio). Requires the brand:write scope. SPENDS CREDITS for images, video and audio (text, links, YouTube and documents are free): pass getCost to preview the price first, which runs nothing and charges nothing."
+        "mcp": "Add an item to a brand kit's knowledge base so it can be searched later. Source is text (a note), url (a page to read; a video link is read as its transcript), youtube, or file. For a file, upload it first with create_upload and complete_upload and pass its outputId, or pass the outputId of a file already in the library; fileData is for small files only, and fileUrl is for a file at an address the server can read. The file stays in the library; removing the knowledge item does not remove it. Video and audio are accepted up to the length the service states when it refuses a longer one. Adding is asynchronous: the answer is the item with its status. It becomes ready when its content is searchable, or failed with a reason. Read its status with get_brand_knowledge or list_brand_knowledge before relying on it in search_brand_knowledge. Requires the brand:write scope; uploading needs library:write. SPENDS CREDITS for images, video and audio (a video or audio file is priced with its transcript; text, links and documents are free): pass getCost to preview the price first, which runs nothing and charges nothing. What it cost is on the item once it is ready or failed."
       },
       "effect": "create",
       "group": "brand",
@@ -7684,16 +7862,20 @@
             "type": "string"
           },
           "fileExt": {
-            "description": "For sourceType \"file\": the extension without a dot, e.g. \"pdf\". Inferred from fileUrl when omitted.",
+            "description": "For sourceType \"file\" with fileData: the extension without a dot.",
             "type": "string"
           },
           "fileUrl": {
-            "description": "For sourceType \"file\": a hosted URL the server fetches (large files, video, audio).",
+            "description": "For sourceType \"file\": an https address of a file the server downloads into the library (large files, video, audio). A web page is not a file: use sourceType url for a page.",
             "type": "string"
           },
           "getCost": {
             "description": "Return the credit cost estimate instead of adding (video and audio are measured, not processed; nothing is charged).",
             "type": "boolean"
+          },
+          "outputId": {
+            "description": "For sourceType \"file\": the library file to add, by the outputId create_upload answered (or the id of any file already in the library).",
+            "type": "string"
           },
           "sourceType": {
             "description": "How the content is provided.",
@@ -11179,7 +11361,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Work on a tracked post, for analysis, as one of three kinds. breakdown (default) runs Break It Down: why it works, from the hook and structure to visuals, audio, the call to action, and steps to recreate it. scenes maps the post's scenes: each one's range, what happens and what is said in it; see a scene's frames with view. video downloads every video the post holds, its one video or each video slide of a carousel, into shared analysis copies, which the reading tools use; nothing lands in your library or counts against your storage. Once stored, each video answers with its cut list, where it changes scene, free. A post with no video says so: its images are already stored; get_content lists them by slide, and view reads one with contentId and slide. Sound is not analyzed on download: view the video with sound, or split it, to analyze its sound (free). Viewing an existing result is free; creating one spends credits (video is charged for what its downloads moved, holding the most they may move first), so pass getCost to see the price first. A breakdown or scenes still running returns pending: wait for it with get_status by the post's id (kind content for a breakdown, kind scenes for scenes), then call this again to read it at no charge. While pending, the status says whether a worker has the job yet (queued or processing), how many jobs are ahead of it when it is waiting its turn (approximate: later arrivals can go first), what a deferred job is waiting for, and how long the same work recently took when that is recorded. A request a person makes goes ahead of background work, and no one account's jobs hold up the others. A video still downloading returns pending: call this again with the same kind to follow it, which is free. The pending answer states since when, when it is expected by (from the download's own pace once it has one), and how far the download has come."
+        "mcp": "Work on a tracked post, for analysis, as one of three kinds. breakdown (default) runs Break It Down: why it works, from the hook and structure to visuals, audio, the call to action, and steps to recreate it. scenes maps the post's scenes: each one's range, what happens and what is said in it; see a scene's frames with view. video downloads every video the post holds, its one video or each video slide of a carousel, into shared analysis copies, which the reading tools use; nothing lands in your library or counts against your storage. Once stored, each video answers with its cut list, where it changes scene, free. A post with no video says so: its images are already stored; get_content lists them by slide, and view reads one with contentId and slide. Sound is not analyzed on download: view the video with sound, or split it, to analyze its sound (free). Viewing an existing result is free; creating one spends credits (video is charged for what its downloads moved, holding the most they may move first), so pass getCost to see the price first (for kind video it also answers quote: each video's levels with price, stored and approximate, which a save dialog shows). A breakdown or scenes still running returns pending: wait for it with get_status by the post's id (kind content for a breakdown, kind scenes for scenes), then call this again to read it at no charge. While pending, the status says whether a worker has the job yet (queued or processing), how many jobs are ahead of it when it is waiting its turn (approximate: later arrivals can go first), what a deferred job is waiting for, and how long the same work recently took when that is recorded. A request a person makes goes ahead of background work, and no one account's jobs hold up the others. A video still downloading returns pending: call this again with the same kind to follow it, which is free. The pending answer states since when, when it is expected by (from the download's own pace once it has one), and how far the download has come."
       },
       "effect": "create",
       "group": "inspiration",
@@ -11419,7 +11601,7 @@
             "type": "boolean"
           },
           "placement": {
-            "description": "Where a render, video or sound runs: 'device' (the default) is the user's own computer, free; if it cannot take the work now, the call returns at once with the reason and what the cloud would cost, and renders nothing. 'cloud' spends the user's credits and records your call as their approval, so name it only after the user agrees. A view that renders nothing ignores it.",
+            "description": "Where a render, video or sound runs: 'device' (the default) is the user's own computer, free; if it cannot take the work, stops partway, or the work has a part only the cloud can draw, no part runs in the cloud: the error has code device_blocked with the reason and the files and parts it names, keeps any pages already drawn, and, only when the cloud can draw those files, names the placement to call again with and its cost. 'cloud' spends the user's credits and records your call as their approval, so name it only after the user agrees. A view that renders nothing ignores it.",
             "enum": [
               "device",
               "cloud"
@@ -11675,7 +11857,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "b747f96c514ec91f61312cf5e54e00f49c54bdfd8541cc0ef1201c98b816190d",
+  "version": "86e2cbece9407673f40f1e17d498dc47faf0fba815af3700d6a33dacfe0db9fd",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",
@@ -11707,6 +11889,7 @@
       "space",
       "template",
       "style_library",
+      "voice",
       "tier_list",
       "blind_test"
     ],
@@ -11877,6 +12060,12 @@
       "url",
       "youtube",
       "file"
+    ],
+    "KNOWLEDGE_STATUSES": [
+      "pending",
+      "processing",
+      "ready",
+      "failed"
     ],
     "LOGO_COLOR_MODES": [
       "full_color",
@@ -12064,6 +12253,28 @@
     "TRANSCRIPT_GRANULARITIES": [
       "clip",
       "word"
+    ],
+    "VOICE_CATEGORIES": [
+      "premade",
+      "library",
+      "clone",
+      "professionalClone",
+      "designed",
+      "professional",
+      "highQuality",
+      "famous"
+    ],
+    "VOICE_SCOPES": [
+      "saved",
+      "library"
+    ],
+    "VOICE_SORTS": [
+      "lastUsedAt",
+      "name",
+      "createdAt",
+      "trending",
+      "clonedByCount",
+      "usage1y"
     ]
   }
 }

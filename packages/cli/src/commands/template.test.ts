@@ -2,10 +2,13 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildProgram } from '../program.js'
+
+/** Every folder this file makes is inside this one, removed when the file ends, passed or not. */
+const root = mkdtempSync(join(tmpdir(), 'ch-template-'))
 
 /**
  * `contenthero template` (motion graphics 5.7): the editor's Elements on the CLI, the same calls the MCP's template tools
@@ -32,7 +35,10 @@ before(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
-after(() => server.close())
+after(() => {
+  server.close()
+  rmSync(root, { recursive: true, force: true })
+})
 
 async function run(...args: string[]): Promise<Seen> {
   seen.length = 0
@@ -73,7 +79,7 @@ test('template create saves from a placed item, from a copy, or from fields with
   const copy = await run('template', 'create', '--from-template', ROW.id, '--name', 'Mine')
   assert.deepEqual(copy.body, { name: 'Mine', fromTemplateId: ROW.id })
 
-  const file = join(mkdtempSync(join(tmpdir(), 'ch-template-')), 'code.tsx')
+  const file = join(mkdtempSync(join(root, 'case-')), 'code.tsx')
   writeFileSync(file, 'export default function G() { return null }\n')
   const fields = await run(
     'template', 'create', '--name', 'G', '--category', 'probe', '--code', file,

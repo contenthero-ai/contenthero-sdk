@@ -658,6 +658,8 @@ export interface GenerationOutput {
   status: string
   /** Its file once it lands; null while pending and for a failed output. A running generation fills these in one at a time. */
   url: string | null
+  /** How many times this output has been submitted for generation (2 after one retry); absent when none is recorded. */
+  attempts?: number
   /** This output in the app. */
   appUrl: string
   /**
@@ -947,6 +949,8 @@ export interface Generation {
   charge?: Charge
   /** Present when an import ended `abandoned` because the account already held these exact bytes: where they are. */
   alreadyExisted?: ImportDuplicate
+  /** While a queued job does the work (an import, a cutout): since when, by when, and how far along (`progress`). */
+  pending?: PendingPart
   createdAt: string
   completedAt: string | null
   /** Where the asset was placed (present only when `projectId` was supplied to generate). Carried from the submit
@@ -1306,6 +1310,8 @@ export interface DownloadFile {
   name: string
   /** A save link: it names the file, needs no sign-in and does not expire. */
   url: string
+  /** A tracked carousel's zip: the slides it could not hold, each with why (`slide` is 0-based). Absent when none. */
+  missing?: Array<{ slide: number; reason: string }>
 }
 
 /** Result of `download`: each file the id names, as a save link. */
@@ -1504,6 +1510,14 @@ export interface AddAvatarSheetsResult {
   skipped: number[]
 }
 
+/** A language a voice is verified to speak, with its own preview. */
+export interface VoiceLanguage {
+  language: string
+  locale: string | null
+  accent: string | null
+  previewUrl: string | null
+}
+
 /** A voice as returned by `listVoices` (the list projection). */
 export interface VoiceSummary {
   voiceId: string
@@ -1511,30 +1525,63 @@ export interface VoiceSummary {
   appUrl: string
   name: string | null
   provider: string | null
+  /** `premade`, `library`, `clone`, `professionalClone` or `designed`. */
+  source: string
+  /** A saved voice's source, or a library voice's tier (`professional`, `highQuality`, `famous`). */
+  category: string
+  /** Whether the account has saved it. */
+  saved: boolean
   isFavorited: boolean
   previewUrl: string | null
+  language: string | null
+  accent: string | null
+  gender: string | null
+  age: string | null
+  useCase: string | null
+  description: string | null
   lastUsedAt: string | null
+  createdAt: string | null
+  fineTunedModels: string[]
+  verifiedLanguages: VoiceLanguage[]
+  /** Multiplies the price of a generation with this voice; null at the normal rate. */
+  rateMultiplier: number | null
+  noticePeriodDays: number | null
+  freeUsersAllowed: boolean
 }
 
 /** Full voice detail as returned by `getVoice`. */
 export interface Voice extends VoiceSummary {
-  accent: string | null
-  language: string | null
-  gender: string | null
-  age: string | null
-  description: string | null
-  useCase: string | null
+  /** The delivery dials a generation with this voice uses when it names none. */
+  settings: Record<string, number | boolean> | null
+  /** True, or why the serving ElevenLabs account cannot speak with it. */
+  usable: true | string
 }
 
 /** Options for `listVoices`. */
 export interface ListVoicesOptions extends PageOptions {
-  /** When true, return only favorited voices. */
+  /** `saved` (default): the account's voices. `library`: the ElevenLabs Voice Library. */
+  scope?: 'saved' | 'library'
+  search?: string
+  language?: string[]
+  accent?: string[]
+  gender?: string[]
+  age?: string[]
+  useCase?: string[]
+  category?: string[]
+  /** When true, return only favorited voices (scope saved). */
   favorited?: boolean
+  locale?: string
+  descriptive?: string[]
+  featured?: boolean
+  sort?: 'lastUsedAt' | 'name' | 'createdAt' | 'trending' | 'clonedByCount' | 'usage1y'
+  order?: 'asc' | 'desc'
 }
 
-/** Result of `listVoices`: a page of the account's saved voices. */
+/** Result of `listVoices`: a page of voices. */
 export interface VoiceListResult extends Paged {
   voices: VoiceSummary[]
+  /** Scope library: how many voices match, when ElevenLabs can say. */
+  total?: number | null
 }
 
 /** A brand kit as returned by `listBrandKits` (the list projection). */
@@ -1682,6 +1729,8 @@ export interface BrandKitKnowledge {
   sourceType: string | null
   sourceUrl: string | null
   contentPreview: string | null
+  /** `pending`, `processing`, `ready` (searchable) or `failed`. Search reads only ready items. */
+  status: 'pending' | 'processing' | 'ready' | 'failed'
 }
 
 /** A knowledge-base item in the dedicated list/get surface (metadata). */
@@ -1696,11 +1745,13 @@ export interface BrandKnowledgeItem {
   sourceUrl: string | null
   createdAt: string | null
   updatedAt: string | null
-}
-
-/** Result of `addBrandKnowledge`: the item, and what adding it cost (images, audio and video are metered). */
-export interface AddBrandKnowledgeResult {
-  item: BrandKnowledgeItem
+  /** `pending`, `processing`, `ready` (searchable) or `failed`. Search reads only ready items. */
+  status: 'pending' | 'processing' | 'ready' | 'failed'
+  /** Plain words for the person when `status` is `failed`: what happened, then what to do. */
+  failureReason: string | null
+  /** How far an unsettled item is: pages read, a recording being transcribed, then parts made searchable. Absent when unknown or settled. */
+  progress?: { unit: 'pages' | 'parts' | 'transcript'; done: number; total: number }
+  /** What processing the item cost: the hold while it works, the charge once ready, released when failed. Absent for a free item. */
   charge?: Charge
 }
 
@@ -1737,7 +1788,9 @@ export interface AddBrandKnowledgeInput {
   text?: string
   /** url / youtube source: the link. */
   url?: string
-  /** file source: base64-encoded file bytes (use this OR fileUrl; best for small documents and images). */
+  /** file source: the library file to add, by the outputId `createUpload` answered (or the id of any file already in the library). */
+  outputId?: string
+  /** file source: base64-encoded file bytes (small files only). */
   fileData?: string
   /** file source: a hosted URL the server fetches (use this OR fileData; needed for large files and video/audio). */
   fileUrl?: string
@@ -1745,8 +1798,6 @@ export interface AddBrandKnowledgeInput {
   fileExt?: string
   /** Optional explicit title (else derived from the content). */
   title?: string
-  /** Optional tag ids to attach. */
-  tags?: { id: string }[]
 }
 
 /** Options for `searchBrandKnowledge`. */
@@ -2705,6 +2756,8 @@ export interface ImportInput {
   url: string
   contentType?: string
   fileName?: string
+  /** A page address only: the most detail to take, the video's shorter side in pixels (default 1080). `estimateImportCost` lists the levels the page offers with their prices. */
+  resolution?: number
 }
 
 /** A file or folder on the user's computer, added to the library while it stays on that computer. */
@@ -3649,7 +3702,8 @@ export type ContentVideoCopy =
    * a copy with more detail is being fetched, names the most detail it is fetched at: this one stays readable meanwhile.
    */
   | { status: 'ready'; resolution?: number; upgrading?: { resolution: number } }
-  | { status: 'pending' }
+  /** Being downloaded: since when, by when, and while it transfers, how far (`progress`). */
+  | PendingPart
   | { status: 'failed'; error: string }
   | { status: 'unavailable'; reason: string }
   | { status: 'absent' }
@@ -4411,13 +4465,19 @@ export interface MediaShare {
   mediaIds: string[]
 }
 
-/**
- * The target of an archive / unarchive call: a generated output by its `mediaId` (`a1B2c3D4-2`), or any other item
- * by its `assetType` and `id`.
- */
-export type ArchiveInput = ({ mediaId: string } | { assetType: ArchiveAssetType; id: string }) & {
+/** The target of an archive / unarchive call: an item by its `assetType` and `id`. A media file is trashed instead. */
+export type ArchiveInput = {
+  assetType: ArchiveAssetType
+  id: string
   /** Defaults to true. Pass false to restore. */
   archived?: boolean
+}
+
+/** A media file to move to the Trash, or to restore from it. */
+export interface TrashInput {
+  mediaId: string
+  /** Defaults to true. Pass false to restore. */
+  trashed?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -4802,20 +4862,74 @@ export interface PendingPart {
   expectedBy?: string
   readWith?: { renderId: string; page?: number }
   reason?: string
+  /** What a running job last reported of its work: its stage and, while it moves bytes, how far. Absent when it reported nothing. */
+  progress?: PendingProgress
   /** What the user pays when the work is done, in credits: present only for work that is priced. */
   price?: { credits: number }
+}
+
+/**
+ * A running job's last report, a few seconds old at most. `bytes` never goes down within a job and never passes
+ * `totalBytes`. `totalBytes` is present only when the source states its size: absent, how far along it is cannot be said,
+ * so show that it is working, never a guessed share.
+ */
+export interface PendingProgress {
+  /** The step it is in, such as `downloading` or `storing`. */
+  stage?: string
+  /** 0 to 1 through the current step, when the step can say. */
+  fraction?: number
+  /** Bytes moved so far. */
+  bytes?: number
+  /** The whole transfer's size, when the source states it. */
+  totalBytes?: number
+  /** The measured rate, in bytes per second. */
+  rateBytesPerSec?: number
+  /** Seconds left at the current rate, when the size is known. */
+  etaSec?: number
+  /** The try in progress, counted from 1, and how many it may make. */
+  attempt?: number
+  maxAttempts?: number
+  /** When the job last reported, so a quiet job can be told from a stuck one. */
+  reportedAt?: string
+}
+
+/** A file a blocked render names, as the person knows it: its media id and its name, either null when it could not be read. */
+export interface MediaLabel {
+  mediaId: string | null
+  name: string | null
+}
+
+/**
+ * The files a render the user's computer did not finish names, beyond its reason: `stalled`, the files the computer
+ * could not read, each with why in the computer's words; `localOnly`, the files the cloud cannot draw instead because
+ * each original is only on a computer, with no uploaded copy the cloud's render would read. The one shape the server
+ * builds and every surface reads. `cloudOnly`, the parts of the work no computer draws (the sound alone of a range, a
+ * score's bake), each in words: kept on the computer, they are refused rather than drawn in the cloud unasked.
+ */
+export interface BlockedDetail {
+  stalled?: Array<MediaLabel & { reason: string }>
+  localOnly?: MediaLabel[]
+  cloudOnly?: string[]
 }
 
 /**
  * Why a render could not be made, on `rendered.error`, `renderedSound.error` and `clip.error`. `render_busy` means
  * rendering has no room right now and carries `retryAfterSeconds`, the whole seconds (at least one) after which the same
  * request is worth sending again; `view` waits that out itself when the caller's `wait` allows, and otherwise returns
- * the error with the field untouched.
+ * the error with the field untouched. `device_blocked` means the user's own computer, where the render was kept, did not
+ * finish it: not a failure, and nothing was spent. It carries `reason`; `stalled`, the files the computer could not read
+ * and why; `localOnly`, the files whose original is only on that computer, which the cloud cannot draw; `cloudOnly`, the
+ * parts of the work only the cloud draws; and when the
+ * cloud could draw it, `retryWith` (the placement to call again with, once the user agrees) and `cloud` (what it would
+ * cost there, when it can be told).
  */
-export interface RenderError {
+export interface RenderError extends BlockedDetail {
   code: string
   message: string
   retryAfterSeconds?: number
+  reason?: string
+  retryWith?: { placement: 'cloud' }
+  cloud?: { credits: number; estimatedSeconds: number }
 }
 
 /** Something a `view` answer carries that could not be made, with why. */

@@ -153,7 +153,7 @@ import type {
   AudioMapAnswer,
   EvidenceSheet,} from '@contenthero/sdk'
 import { describeLevels, type LevelsPart } from '@contenthero/sdk'
-import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
+import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeDeviceBlocked, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
 export function text(body: string, isError = false): CallToolResult {
   return { content: [{ type: 'text', text: body }], isError }
@@ -1146,26 +1146,35 @@ export function avatarPendingResult(created: CreateAvatarResult): CallToolResult
   )
 }
 
-/** List of saved voices. */
-export function voiceListResult({ voices, nextCursor }: VoiceListResult): CallToolResult {
-  if (!voices.length) return text('No saved voices found.')
-  const rows = voices.map(
-    (v) =>
-      `- ${v.name ?? '(unnamed)'} (${idOf({ id: v.voiceId, appUrl: v.appUrl }, 'voiceId')})${v.isFavorited ? ' [favorite]' : ''}${v.previewUrl ? ` | preview: ${v.previewUrl}` : ''}`,
-  )
-  return text(lines([`${voices.length} voice(s):`, ...rows, moreLine(nextCursor)]))
+const rateNote = (v: { rateMultiplier: number | null }) => (v.rateMultiplier ? ` [${v.rateMultiplier}x price]` : '')
+
+/** A page of voices, saved or from the library. */
+export function voiceListResult({ voices, nextCursor, total }: VoiceListResult): CallToolResult {
+  if (!voices.length) return text('No voices found.')
+  const rows = voices.map((v) => {
+    const traits = [v.category, v.gender, v.age, v.accent, v.language].filter(Boolean).join(', ')
+    return `- ${v.name ?? '(unnamed)'} (${idOf({ id: v.voiceId, appUrl: v.appUrl }, 'voiceId')})${v.isFavorited ? ' [favorite]' : ''}${v.saved ? ' [saved]' : ''}${rateNote(v)}${traits ? ` | ${traits}` : ''}${v.previewUrl ? ` | preview: ${v.previewUrl}` : ''}`
+  })
+  const count = typeof total === 'number' ? `${voices.length} of ${total} voice(s):` : `${voices.length} voice(s):`
+  return text(lines([count, ...rows, moreLine(nextCursor)]))
 }
 
 /** One voice's full detail. */
 export function voiceResult(v: Voice): CallToolResult {
   const traits = [v.gender, v.age, v.accent, v.language].filter(Boolean).join(', ')
+  const languages = (v.verifiedLanguages ?? []).map((l) => l.locale ?? l.language).join(', ')
   return text(
     lines([
-      `${v.name ?? '(unnamed)'} (${idOf({ id: v.voiceId, appUrl: v.appUrl }, 'voiceId')})${v.isFavorited ? ' [favorite]' : ''}`,
+      `${v.name ?? '(unnamed)'} (${idOf({ id: v.voiceId, appUrl: v.appUrl }, 'voiceId')})${v.isFavorited ? ' [favorite]' : ''}${v.saved ? ' [saved]' : ''}`,
       v.provider ? `provider: ${v.provider}` : null,
+      v.category ? `category: ${v.category}` : null,
       traits ? `traits: ${traits}` : null,
       v.description ? `description: ${v.description}` : null,
       v.useCase ? `use case: ${v.useCase}` : null,
+      languages ? `verified languages: ${languages}` : null,
+      v.rateMultiplier ? `price multiplier: ${v.rateMultiplier}x` : null,
+      v.settings ? `default settings: ${JSON.stringify(v.settings)}` : null,
+      v.usable === true || v.usable === undefined ? null : `not usable: ${v.usable}`,
       v.previewUrl ? `preview: ${v.previewUrl}` : null,
     ]),
   )
@@ -1312,13 +1321,17 @@ export function brandKnowledgeRemovedResult(r: { id: string }): CallToolResult {
   return text(`Knowledge item removed (id ${r.id}).`)
 }
 
-export function brandKnowledgeItemResult(item: BrandKnowledgeItem, verb = 'Added', charge?: Charge): CallToolResult {
-  return withCharge(text(`${verb} knowledge item: "${item.title ?? '(untitled)'}" [${item.sourceType ?? 'unknown'}] (${idOf(item)}).`), charge)
+export function brandKnowledgeItemResult(item: BrandKnowledgeItem, verb = 'Added', charge: Charge | undefined = item.charge): CallToolResult {
+  const status =
+    item.status === 'ready' ? 'It is ready to search.'
+    : item.status === 'failed' ? `It failed: ${item.failureReason ?? 'it could not be processed'}`
+    : 'It is processing in the background; read its status with get_brand_knowledge before searching for it.'
+  return withCharge(text(`${verb} knowledge item: "${item.title ?? '(untitled)'}" [${item.sourceType ?? 'unknown'}] (${idOf(item)}), status ${item.status}. ${status}`), charge)
 }
 
 /** The confirmation of a favorite or archive: the media item by its media id, anything else by type and id. */
 export function statusActionResult(
-  action: 'Favorited' | 'Unfavorited' | 'Archived' | 'Unarchived',
+  action: 'Favorited' | 'Unfavorited' | 'Archived' | 'Unarchived' | 'Trashed' | 'Restored',
   target: { mediaId?: string; assetType?: string; id?: string },
 ): CallToolResult {
   const what = target.mediaId ? `media ${target.mediaId}` : `${target.assetType ?? 'asset'} ${target.id}`
@@ -3066,10 +3079,10 @@ export function connectedAccountResult(a: ConnectedAccount): CallToolResult {
 /** The one line a blocked device and its cloud quote read as: nothing rendered and nothing was spent. */
 function deviceBlockedOf(err: unknown): { line: string; data: { reason?: string; cloud?: { credits: number; estimatedSeconds: number } } } | null {
   if (!(err instanceof ContentHeroError) || err.status !== 409) return null
-  const body = err.body as { code?: string; reason?: string; cloud?: { credits: number; estimatedSeconds: number } } | null
+  const body = err.body as { code?: string; reason?: string; retryWith?: { placement: 'cloud' }; cloud?: { credits: number; estimatedSeconds: number } } | null
   if (body?.code !== 'DEVICE_BLOCKED') return null
-  const cloud = body.cloud ? ` In the cloud it would cost ${body.cloud.credits} credits and take about ${body.cloud.estimatedSeconds} s. Ask the user, then call again with placement cloud.` : ' Ask the user, then call again with placement cloud.'
-  return { line: `${err.message} Nothing rendered and nothing was spent.${cloud}`, data: { reason: body.reason, cloud: body.cloud } }
+  // The cloud is offered only when the server says it can draw this (`retryWith`): not for files only on that computer.
+  return { line: describeDeviceBlocked({ message: err.message, partway: false, retryWith: body.retryWith, cloud: body.cloud }), data: { reason: body.reason, ...(body.retryWith ? { retryWith: body.retryWith, cloud: body.cloud } : {}) } }
 }
 
 export function errorResult(err: unknown): CallToolResult {

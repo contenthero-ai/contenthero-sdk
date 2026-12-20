@@ -2,12 +2,15 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ViewResult } from '@contenthero/sdk'
 import { buildProgram } from '../program.js'
 import { viewSummary } from './view.js'
+
+/** Every folder this file makes is inside this one, removed when the file ends, passed or not. */
+const root = mkdtempSync(join(tmpdir(), 'ch-view-'))
 
 /**
  * `view --render` reads the same as the MCP's view: a render comes back with no live tab (it works from the
@@ -58,7 +61,10 @@ before(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
-after(() => server.close())
+after(() => {
+  server.close()
+  rmSync(root, { recursive: true, force: true })
+})
 
 test("a render's code warnings are printed with where they are", () => {
   const out = viewSummary(
@@ -75,7 +81,7 @@ test("a render's code warnings are printed with where they are", () => {
 
 test('--save with a failed render reports the render, not a missing snapshot', async () => {
   body = noTab({ mode: 'image', error: { code: 'render_failed', message: 'Lambda timed out' } })
-  const path = join(mkdtempSync(join(tmpdir(), 'ch-view-')), 'still.webp')
+  const path = join(mkdtempSync(join(root, 'case-')), 'still.webp')
   const failure = await buildProgram()
     .parseAsync(['--api-key', 'k', '--base-url', baseUrl, 'view', '--project', 'p1', '--render', '--save', path], { from: 'user' })
     .then(() => null, (err: Error) => err)
@@ -144,7 +150,7 @@ test("a post's heard window says how to read its evidence sheet, and --save writ
   body = {
     clip: { contentId: 'post-1', type: 'video', keyframes: [{ atSec: 2, dataUrl: 'data:image/jpeg;base64,AQ==' }], sheet },
   }
-  const path = join(mkdtempSync(join(tmpdir(), 'ch-view-')), 'sheet.webp')
+  const path = join(mkdtempSync(join(root, 'case-')), 'sheet.webp')
   await buildProgram().parseAsync(['--api-key', 'k', '--base-url', baseUrl, '--json', 'view', '--content-id', 'post-1', '--sound', '--from-sec', '1', '--to-sec', '3', '--save', path], { from: 'user' })
   assert.deepEqual([...readFileSync(path.replace('sheet.webp', 'sheet-1.webp'))], [1])
   assert.deepEqual([...readFileSync(path.replace('sheet.webp', 'sheet-2.webp'))], [5])
@@ -154,7 +160,7 @@ test("--save writes a clip's keyframes, numbered in order", async () => {
   body = {
     clip: { url: 'https://media.test/c.mp4', type: 'video', keyframes: [{ atSec: 0, dataUrl: 'data:image/jpeg;base64,AQ==' }, { atSec: 1, dataUrl: 'data:image/jpeg;base64,Ag==' }] },
   }
-  const path = join(mkdtempSync(join(tmpdir(), 'ch-view-')), 'clip.jpg')
+  const path = join(mkdtempSync(join(root, 'case-')), 'clip.jpg')
   await buildProgram().parseAsync(['--api-key', 'k', '--base-url', baseUrl, '--json', 'view', '--asset', 'a1', '--save', path], { from: 'user' })
   assert.deepEqual([...readFileSync(path.replace('clip.jpg', 'clip-1.jpg'))], [1])
   assert.deepEqual([...readFileSync(path.replace('clip.jpg', 'clip-2.jpg'))], [2])
@@ -221,7 +227,7 @@ test("--save writes a source's keyframes, then its sound's picture", async () =>
         sound: { kind: 'sound', loudness: {}, onsets: [], stereo: null, picture: { width: 2, height: 2, dataUrl: 'data:image/webp;base64,Aw==' } },
       },
   }
-  const path = join(mkdtempSync(join(tmpdir(), 'ch-view-')), 'post.jpg')
+  const path = join(mkdtempSync(join(root, 'case-')), 'post.jpg')
   await buildProgram().parseAsync(['--api-key', 'k', '--base-url', baseUrl, '--json', 'view', '--content-id', 'post-1', '--count', '1', '--sound', '--save', path], { from: 'user' })
   assert.deepEqual([...readFileSync(path.replace('post.jpg', 'post-1.jpg'))], [1])
   assert.deepEqual([...readFileSync(path.replace('post.jpg', 'post-2.jpg'))], [3])

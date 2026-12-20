@@ -1,6 +1,6 @@
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { saveFiles, savedName } from '../save-files.js'
@@ -16,7 +16,10 @@ function streamed(chunks: string[], headers: Record<string, string> = {}): Respo
   return new Response(body, { status: 200, headers })
 }
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'ch-download-'))
+/** Every folder this file makes is inside this one, removed when the file ends, passed or not. */
+const root = mkdtempSync(join(tmpdir(), 'ch-download-'))
+after(() => rmSync(root, { recursive: true, force: true }))
+const scratch = () => mkdtempSync(join(root, 'case-'))
 
 test('one file is written to the path named, streamed whole', async () => {
   const dir = scratch()

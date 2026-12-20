@@ -7,7 +7,6 @@
  * written by key with `update --sections` (JSON). A section is archived with `archive brand_kit_section <id>`.
  */
 
-import type { AddBrandKnowledgeResult } from '@contenthero/sdk'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { Command } from 'commander'
@@ -450,20 +449,22 @@ export function registerBrandKit(program: Command): void {
     .option('--url <url>', 'scrape and add a web page')
     .option('--youtube <url>', 'add a YouTube video transcript')
     .option('--file <path>', 'add a local document or image file (PDF, DOCX, PNG, etc.)')
+    .option('--output-id <id>', 'add a library file by its id (the outputId a file upload answered)')
     .option('--file-url <url>', 'add a hosted file by URL the server fetches (large files, video, audio)')
     .option('--file-ext <ext>', 'extension for --file-url when not in the URL, e.g. pdf')
     .option('--title <title>', 'optional title (else derived)')
-    .option('--cost', 'estimate the credit cost instead of adding (video and audio are measured, not processed)')
+    .option('--cost', 'estimate the credit cost instead of adding (nothing is processed)')
     .action(async (brandKitId: string, opts: Record<string, unknown>, command: Command) => {
       const text = opts.text as string | undefined
       const url = opts.url as string | undefined
       const youtube = opts.youtube as string | undefined
       const file = opts.file as string | undefined
       const fileUrl = opts.fileUrl as string | undefined
-      const provided = [text, url, youtube, file, fileUrl].filter((v) => v != null)
+      const outputId = opts.outputId as string | undefined
+      const provided = [text, url, youtube, file, fileUrl, outputId].filter((v) => v != null)
       if (provided.length !== 1) {
         throw new CliError(
-          'Provide exactly one source: --text, --url, --youtube, --file, or --file-url.',
+          'Provide exactly one source: --text, --url, --youtube, --file, --file-url, or --output-id.',
           EXIT.USAGE,
         )
       }
@@ -475,6 +476,8 @@ export function registerBrandKit(program: Command): void {
         input = { sourceType: 'url' as const, url }
       } else if (youtube != null) {
         input = { sourceType: 'youtube' as const, url: youtube }
+      } else if (outputId != null) {
+        input = { sourceType: 'file' as const, outputId }
       } else if (fileUrl != null) {
         input = { sourceType: 'file' as const, fileUrl, fileExt: opts.fileExt as string | undefined }
       } else {
@@ -500,12 +503,13 @@ export function registerBrandKit(program: Command): void {
         ...input,
         title: opts.title as string | undefined,
       })
-      emit(added, ctx, ({ item: k, charge }: AddBrandKnowledgeResult) =>
+      emit(added, ctx, (k: BrandKnowledgeItem) =>
         keyValues([
           ['Added', k.title ?? '(untitled)'],
           ['Id', displayId(k)], ...linkRow(k),
           ['Source type', k.sourceType ?? ''],
-          ...costRows(charge),
+          ['Status', `${k.status}: processing continues in the background`],
+          ...costRows(k.charge),
         ]),
       )
     })

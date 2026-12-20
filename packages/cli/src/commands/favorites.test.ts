@@ -47,6 +47,6 @@ test('a hyphenated spelling is sent as the contract spells it', async () => {
 
 test('a type the contract does not declare is refused before any request', async () => {
   bodies.length = 0
-  await assert.rejects(run('archive', 'voice', 'x1'))
+  await assert.rejects(run('archive', 'channel', 'x1'))
   assert.equal(bodies.length, 0)
 })

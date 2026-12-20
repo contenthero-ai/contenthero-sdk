@@ -31,7 +31,7 @@ import type { Command } from 'commander'
 import { optionFromContract, describeLevels, describePicturePart, describeProjectPicture, type LevelsPart, type CompositionRegion, type PicturePart, type ProjectPicturePart, type ViewDetector, type ViewResult, type ViewTrackInput } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { emit, moreLine } from '../output.js'
-import { CliError, EXIT } from '../errors.js'
+import { CLI_CLOUD_AGAIN, CliError, EXIT } from '../errors.js'
 import { toPlacement } from '../args.js'
 import {
   describeAudioMap,
@@ -156,7 +156,7 @@ function renderedLines(rendered: Record<string, unknown> | null): string[] {
     ...describeEvidenceSheet(record(rendered.sheet) as EvidenceSheet | null),
   ]
   const progress = describeRenderProgress(rendered)
-  const failure = describeRenderFailure(rendered)
+  const failure = describeRenderFailure(rendered, CLI_CLOUD_AGAIN)
   const warned = describeCodeWarnings(Array.isArray(rendered.warnings) ? (rendered.warnings as CodeDiagnostic[]) : null)
   return [sound, audio, ...heard, progress, ...describeAdjusted(rendered.adjusted), failure, warned].filter((line): line is string => Boolean(line))
 }
@@ -357,7 +357,7 @@ export function registerView(program: Command): void {
       })
 
       const rendered = record(result.rendered)
-      const failure = describeRenderFailure(rendered) ?? describeRenderFailure(record(result.renderedSound))
+      const failure = describeRenderFailure(rendered, CLI_CLOUD_AGAIN) ?? describeRenderFailure(record(result.renderedSound), CLI_CLOUD_AGAIN)
       let savedCount = 0
       if (opts.save) {
         const images = viewImages(result)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describeCommentThread, NEWER_FORMAT_LINE, describeModulesIndex, describeAudioFacts, describeContentVideoWindow, contentVideosPending, describeVideoCostDetail, describeAudioMap, describeAudioMapSummary, describeAudioMapWindow, describePicturePart, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, describeContentVideo, describeCrop, describeDocumentFindings, describeStyleLibraryPins, describeEmptyReason, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeEditorOps, describeExportLoudness, describeLoudness, describeRenderFailure, describeRenderProgress, describeAdjusted, describeScope, describeSoundMeasurement, describeSourceSound, withExportLoudness } from './describe.js'
+import { describeCommentThread, NEWER_FORMAT_LINE, describeModulesIndex, describeAudioFacts, describeContentVideoWindow, contentVideosPending, describeVideoCostDetail, describeAudioMap, describeAudioMapSummary, describeAudioMapWindow, describePicturePart, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, describeContentVideo, describeCrop, describeDocumentFindings, describeStyleLibraryPins, describeEmptyReason, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeEditorOps, describeExportLoudness, describeLoudness, describeRenderFailure, describeDeviceBlocked, describeRenderProgress, describeAdjusted, describeScope, describeSoundMeasurement, describeSourceSound, withExportLoudness } from './describe.js'
 import type { CommentThread, ApplyEditorOpsResult } from './types.js'
 
 /**
@@ -33,6 +33,37 @@ test('a failed render, and the frames of a range that did not render, are said i
   assert.equal(
     describeRenderFailure({ missingFrames: [30], error: { code: 'render_failed', message: 'Lambda timed out' } }),
     '1 frame could not be rendered (frames 30). render_failed: Lambda timed out',
+  )
+})
+
+/**
+ * Work the user's computer did not do reads as one choice to put to the user on every surface: why, that nothing was spent,
+ * and how to ask for the cloud when it could do it. A render stopped partway and a call refused at once share the words.
+ * Break-verified: treating `device_blocked` as any other code (the "render_failed"-style line) turns the first red.
+ */
+test('a render the computer stopped is a choice to put to the user, with the cloud cost and how to ask for it', () => {
+  const error = { code: 'device_blocked', message: 'The view on this computer did not finish.', reason: 'device_failed', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } }
+  assert.equal(
+    describeRenderFailure({ error }),
+    'The view on this computer did not finish. Nothing more was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then call again with placement cloud.',
+  )
+  assert.equal(
+    describeRenderFailure({ missingFrames: [30, 60], error }, 'run again with --placement cloud'),
+    '2 frames were not drawn (frames 30, 60). The view on this computer did not finish. Nothing more was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then run again with --placement cloud.',
+  )
+})
+
+test('a render the cloud cannot do instead offers no cloud', () => {
+  assert.equal(
+    describeRenderFailure({ kind: 'sound', error: { code: 'device_blocked', message: 'The view on this computer did not finish.', reason: 'device_failed' } }),
+    'The view on this computer did not finish. Nothing more was rendered and nothing was spent.',
+  )
+})
+
+test('a call refused at once reads in the same words, without a cost it could not tell', () => {
+  assert.equal(
+    describeDeviceBlocked({ message: 'This computer is offline, so the view cannot start on it.', partway: false, retryWith: { placement: 'cloud' } }),
+    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. Ask the user, then call again with placement cloud.',
   )
 })
 
@@ -648,6 +679,14 @@ test('describeInputModes marks exclusive modes and is empty for a model without 
   ])
   assert.deepEqual(describeInputModes({ inputModes: { modes: [{ id: 'a', label: 'A', inputTypes: ['x'] }] } }).length, 2)
   assert.deepEqual(describeInputModes({}), [])
+})
+
+test('describeInputModes says which video is the source in a mode that takes both kinds', () => {
+  const caps = { inputModes: { modes: [{ id: 'extend', label: 'Extend', inputTypes: ['singleVideo', 'videoRef'] }] } }
+  assert.equal(
+    describeInputModes(caps)[1],
+    '  extend (Extend): singleVideo, videoRef; the first video passed is the source video, any after it are reference videos',
+  )
 })
 
 test('describeInputRules words each declared count, the quota, the frame table, the name rules and the settings', () => {

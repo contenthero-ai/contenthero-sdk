@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.4.66
+
+- Voices: `list_voices` searches the ElevenLabs Voice Library with `scope: library`, `get_voice` reads any voice and the new `save_voice` keeps one. Any voice id works for speech and lip sync, and `archive` removes a saved voice.
+- `download` of a tracked carousel with videos answers one zip of every stored slide, and names each slide it could not hold (`missing`).
+- `import` takes `resolution`, and its `getCost` answers `quote` (levels and prices). `download` takes a tracked post: a short lived save link, free.
+- `add_brand_knowledge` answers the item with its status at once and takes `outputId`; it no longer reports a charge in the answer. Read the item with `get_brand_knowledge` for its status and cost. `tags` is no longer accepted.
+
 ## 0.4.65
 
 - `list_app_items`, `get_app_item`, `create_app_item` and `update_app_item` serve every app, described by `get_schema` kind `app`; `export` takes `app` and `itemId`. Staff only: hidden from other callers.

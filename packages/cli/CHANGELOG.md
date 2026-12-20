@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.54
+
+- Voices: `voice list --library` searches the ElevenLabs Voice Library, `voice get` reads any voice and the new `voice save` keeps one in the account.
+- `import` takes `--resolution <pixels>` for a video page and `--cost` lists the levels the page offers. `download` takes a tracked post.
+- `contenthero brandkit knowledge add` answers the item and its status, and no longer prints a cost row at add time (the item carries it once ready or failed).
+
 ## 0.3.53
 
 - `contenthero app schema|list|get|create|update|export` works on every app (staff only). The `tier-list` command group is removed.

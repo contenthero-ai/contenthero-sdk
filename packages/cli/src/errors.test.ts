@@ -81,3 +81,17 @@ test('suggestion conflicts retain current values in human and machine errors', a
   assert.deepEqual(errorFieldsFor(error), { code: 'brand_kit_suggestion_conflict', conflict })
   assert.match(messageForError(error), /Concurrent body/)
 })
+
+/** A command the user's computer refused reads in the shared words, with this CLI's own way to ask for the cloud. */
+test('a refusal of the computer names the cloud cost and the flag to ask for it with', () => {
+  const err = new ContentHeroError('This computer is offline, so the view cannot start on it.', { status: 409, body: { code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } } })
+  assert.equal(
+    messageForError(err),
+    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then run again with --placement cloud.',
+  )
+  assert.deepEqual(errorFieldsFor(err), { code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } })
+  // Without `retryWith` the cloud cannot take it: no cost, no flag.
+  const local = new ContentHeroError('The view on this computer did not finish.', { status: 409, body: { code: 'DEVICE_BLOCKED', reason: 'device_failed', cloud: { credits: 12, estimatedSeconds: 40 } } })
+  assert.equal(messageForError(local), 'The view on this computer did not finish. Nothing was rendered and nothing was spent.')
+  assert.deepEqual(errorFieldsFor(local), { code: 'DEVICE_BLOCKED', reason: 'device_failed' })
+})

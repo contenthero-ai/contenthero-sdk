@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.4.63
+
+- Voices: `listVoices` takes `scope: 'library'` to search the ElevenLabs Voice Library, with filters; `getVoice` reads any voice by id and `saveVoice` keeps one in the account. `rateMultiplier`, when set, multiplies the price of a generation with that voice.
+- `download` of a tracked carousel with videos answers one zip of every stored slide (videos and images), named `-carousel`, in place of a link per video; `DownloadFile.missing` names each slide it could not hold, with why.
+- `PendingPart.progress` (new `PendingProgress` type) declares what a running job reports: its stage, `bytes` and, when the source states it, `totalBytes`. `Generation.pending` carries it while an import runs, and a post's video copy that is downloading is a `PendingPart`. Bytes never go down within a job and never pass the total.
+- `estimateImportCost(url, resolution?)` and `ImportInput.resolution`: the most detail an import of a video page takes; the cost answer carries `quote` with the levels the page offers and their prices. `download` also takes a tracked post (a short lived save link from its stored copy).
+- `addBrandKnowledge` answers the item with its `status` (`pending`, `processing`, `ready`, `failed`) and `failureReason`, and no longer returns `{ item, charge }`: the `AddBrandKnowledgeResult` type is removed and `charge` is read from the item once it is ready or failed. `BrandKnowledgeItem` gains `status`, `failureReason` and `charge`. `AddBrandKnowledgeInput` gains `outputId` (the library file `createUpload` answered) and drops `tags`. Breaking for typed consumers; this ships as a patch release.
+
 ## 0.4.62
 
 - Apps: `listApps`, `getAppSchema`, `listAppItems`, `getAppItem`, `createAppItem`, `updateAppItem`, `exportAppItem`, `getAppItemExportCost` and `exportAppItemAndWait` serve every app of the Apps page (staff only while they are built).

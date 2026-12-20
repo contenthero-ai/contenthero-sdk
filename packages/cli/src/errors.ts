@@ -26,11 +26,15 @@ import {
   GenerationInterruptedError,
   LimitError,
   describeLimit,
+  describeDeviceBlocked,
   AnswerTally,
   ContentHeroError,
   ConflictError,
   type ContentHero,
 } from '@contenthero/sdk'
+
+/** How a command asks for the cloud after the user's computer did not do the work: its own flag. */
+export const CLI_CLOUD_AGAIN = 'run again with --placement cloud'
 
 export const EXIT = {
   OK: 0,
@@ -88,10 +92,10 @@ export function exitCodeForError(err: unknown): number {
 }
 
 /** A refusal because no computer could take the render: its reason code and the cloud's quote, or null for any other error. */
-function deviceBlockedOf(err: unknown): { reason?: string; cloud?: { credits: number; estimatedSeconds: number } } | null {
+function deviceBlockedOf(err: unknown): { reason?: string; retryWith?: { placement: 'cloud' }; cloud?: { credits: number; estimatedSeconds: number } } | null {
   if (!(err instanceof ContentHeroError) || err.status !== 409) return null
-  const body = err.body as { code?: string; reason?: string; cloud?: { credits: number; estimatedSeconds: number } } | null
-  return body?.code === 'DEVICE_BLOCKED' ? { reason: body.reason, cloud: body.cloud } : null
+  const body = err.body as { code?: string; reason?: string; retryWith?: { placement: 'cloud' }; cloud?: { credits: number; estimatedSeconds: number } } | null
+  return body?.code === 'DEVICE_BLOCKED' ? { reason: body.reason, retryWith: body.retryWith, cloud: body.retryWith ? body.cloud : undefined } : null
 }
 
 /** A human-readable message for any thrown value. */
@@ -99,8 +103,7 @@ export function messageForError(err: unknown): string {
   if (err instanceof LimitError) return describeLimit(err)
   const blocked = deviceBlockedOf(err)
   if (blocked) {
-    const cloud = blocked.cloud ? ` In the cloud it would cost ${blocked.cloud.credits} credits and take about ${blocked.cloud.estimatedSeconds} s.` : ''
-    return `${(err as Error).message} Nothing rendered and nothing was spent.${cloud} Ask the user, then run again with --placement cloud.`
+    return describeDeviceBlocked({ message: (err as Error).message, partway: false, retryWith: blocked.retryWith, cloud: blocked.cloud }, CLI_CLOUD_AGAIN)
   }
   if (err instanceof ConflictError && err.conflict) return `${err.message}\n${JSON.stringify({ code: err.code, conflict: err.conflict })}`
   if (err instanceof Error) return err.message
@@ -111,6 +114,6 @@ export function messageForError(err: unknown): string {
 export function errorFieldsFor(err: unknown): Record<string, unknown> {
   if (err instanceof ConflictError && err.conflict) return { code: err.code, conflict: err.conflict }
   const blocked = deviceBlockedOf(err)
-  if (blocked) return { code: 'DEVICE_BLOCKED', reason: blocked.reason, ...(blocked.cloud ? { cloud: blocked.cloud } : {}) }
+  if (blocked) return { code: 'DEVICE_BLOCKED', reason: blocked.reason, ...(blocked.retryWith ? { retryWith: blocked.retryWith } : {}), ...(blocked.cloud ? { cloud: blocked.cloud } : {}) }
   return err instanceof LimitError ? { code: err.code, actions: err.actions } : {}
 }

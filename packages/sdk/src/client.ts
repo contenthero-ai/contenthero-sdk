@@ -31,7 +31,6 @@ import type {
   UpdateFolderInput,
   BrandKitAccountInput,
   AddBrandKnowledgeInput,
-  AddBrandKnowledgeResult,
   Avatar,
   CreateAvatarRequest,
   CreateAvatarResult,
@@ -89,6 +88,7 @@ import type {
   ShareMediaInput,
   MediaShare,
   ArchiveInput,
+  TrashInput,
   ApplyEditorOpsInput,
   ApplyEditorOpsResult,
   ProjectDetail,
@@ -858,10 +858,18 @@ export class ContentHero {
     )
   }
 
-  /** List the account's saved voices (the list half of the list+get pair), a page at a time. */
+  /** List the account's saved voices, or search the ElevenLabs Voice Library (`scope: 'library'`), a page at a time. */
   async listVoices(options: ListVoicesOptions = {}): Promise<VoiceListResult> {
     const q = new URLSearchParams()
+    for (const key of ['scope', 'search', 'locale', 'sort', 'order'] as const) {
+      const value = options[key]
+      if (value) q.set(key, value)
+    }
+    for (const key of ['language', 'accent', 'gender', 'age', 'useCase', 'category', 'descriptive'] as const) {
+      for (const value of options[key] ?? []) q.append(key, value)
+    }
     if (options.favorited) q.set('favorited', 'true')
+    if (options.featured) q.set('featured', 'true')
     setPage(q, options)
     return this.request<VoiceListResult>('GET', `/api/v1/voices${queryOf(q)}`)
   }
@@ -869,6 +877,11 @@ export class ContentHero {
   /** Get one voice's detail (the get half). Throws NotFoundError if absent. */
   async getVoice(voiceId: string): Promise<Voice> {
     return this.request<Voice>('GET', `/api/v1/voices/${encodeURIComponent(voiceId)}`)
+  }
+
+  /** Save a voice to the account (any voice id, the library's included), or rename a saved one. */
+  async saveVoice(voiceId: string, options: { name?: string } = {}): Promise<Voice> {
+    return this.request<Voice>('PUT', `/api/v1/voices/${encodeURIComponent(voiceId)}`, options)
   }
 
   /** List the account's brand kits (the list half of the list+get pair), a page at a time. */
@@ -1015,8 +1028,8 @@ export class ContentHero {
     return this.request<CostEstimate>('POST', `/api/v1/brand-kits/${encodeURIComponent(brandKitId)}/knowledge`, { ...input, getCost: true })
   }
 
-  async addBrandKnowledge(brandKitId: string, input: AddBrandKnowledgeInput): Promise<AddBrandKnowledgeResult> {
-    return this.request<AddBrandKnowledgeResult>('POST', `/api/v1/brand-kits/${encodeURIComponent(brandKitId)}/knowledge`, input)
+  async addBrandKnowledge(brandKitId: string, input: AddBrandKnowledgeInput): Promise<BrandKnowledgeItem> {
+    return this.request<BrandKnowledgeItem>('POST', `/api/v1/brand-kits/${encodeURIComponent(brandKitId)}/knowledge`, input)
   }
 
   /** Remove a knowledge item and its embedding chunks. Requires `brand:write`. */
@@ -2092,8 +2105,8 @@ export class ContentHero {
    * The most importing this url may cost, running nothing, as `import` takes it: 0 for a file address. It is
    * charged for what arrives, never more. A project import (`importProject`) never spends.
    */
-  async estimateImportCost(url: string): Promise<CostEstimate> {
-    return this.request<CostEstimate>('POST', '/api/v1/media/imports', { url, getCost: true })
+  async estimateImportCost(url: string, resolution?: number): Promise<CostEstimate> {
+    return this.request<CostEstimate>('POST', '/api/v1/media/imports', { url, getCost: true, ...(resolution !== undefined ? { resolution } : {}) })
   }
 
   /**
@@ -2181,6 +2194,11 @@ export class ContentHero {
    */
   async archive(input: ArchiveInput): Promise<void> {
     await this.request<{ archived: boolean }>('POST', '/api/v1/archive', input)
+  }
+
+  /** Move a media file to the Trash, or restore it with `trashed: false`. */
+  async trash(input: TrashInput): Promise<void> {
+    await this.request<{ trashed: boolean }>('POST', '/api/v1/trash', input)
   }
 
   // -------------------------------------------------------------------------

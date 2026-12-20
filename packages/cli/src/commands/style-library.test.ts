@@ -2,10 +2,13 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildProgram } from '../program.js'
+
+/** Every folder this file makes is inside this one, removed when the file ends, passed or not. */
+const root = mkdtempSync(join(tmpdir(), 'ch-style-library-'))
 
 /**
  * `contenthero style-library`: the same calls the MCP's style library tools make. Each case runs the real command
@@ -32,7 +35,10 @@ before(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
-after(() => server.close())
+after(() => {
+  server.close()
+  rmSync(root, { recursive: true, force: true })
+})
 
 async function run(...args: string[]): Promise<Seen> {
   seen.length = 0
@@ -42,7 +48,7 @@ async function run(...args: string[]): Promise<Seen> {
 }
 
 function fileWith(name: string, content: string): string {
-  const file = join(mkdtempSync(join(tmpdir(), 'ch-style-library-')), name)
+  const file = join(mkdtempSync(join(root, 'case-')), name)
   writeFileSync(file, content)
   return file
 }

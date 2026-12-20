@@ -430,7 +430,7 @@ function fakeClient(overrides = {}) {
     }),
     getBrandKnowledge: async (_id, knowledgeId) => ({ id: knowledgeId, title: 'Launch playbook', sourceType: 'text', sourceUrl: null, createdAt: 't', updatedAt: 't', content: 'Lead with the customer outcome.' }),
     searchBrandKnowledge: async (_id, query) => [{ knowledgeId: 'kn1', title: 'Launch playbook', content: `match for ${query}`, similarity: 0.82, sourceUrl: null, chunkIndex: 0 }],
-    addBrandKnowledge: async (_id, input) => ({ id: 'kn-new', title: input.title ?? 'Untitled Resource', sourceType: input.sourceType, sourceUrl: input.url ?? null, createdAt: 't', updatedAt: 't' }),
+    addBrandKnowledge: async (_id, input) => ({ id: 'kn-new', title: input.title ?? 'Untitled Resource', sourceType: input.sourceType, sourceUrl: input.url ?? null, createdAt: 't', updatedAt: 't', status: 'pending', failureReason: null }),
     removeBrandKnowledge: async (_id, knowledgeId) => ({ id: knowledgeId }),
     listConnectedAccounts: async () => ({
       connectedAccounts: [{ id: 'ca1', platform: 'instagram', accountId: '178414', accountName: 'ContentHero', accountHandle: 'contenthero', accountUrl: 'https://instagram.com/contenthero', connectionStatus: 'connected', connectionType: 'oauth', capabilities: { publish: true, analytics: true }, isDefault: true, lastSyncedAt: 't', lastValidatedAt: 't', createdAt: 't' }],
@@ -3417,8 +3417,8 @@ test('add_brand_knowledge ingests a text note', async () => {
       addBrandKnowledge: async (id, input) => {
         captured = { id, input }
         return {
-          item: { id: 'kn-new', title: input.title ?? 'Note', sourceType: input.sourceType, sourceUrl: null, createdAt: 't', updatedAt: 't' },
-          charge: { credits: 0, held: 0, state: 'free', balanceAfter: null },
+          id: 'kn-new', title: input.title ?? 'Note', sourceType: input.sourceType, sourceUrl: null, createdAt: 't', updatedAt: 't',
+          status: 'pending', failureReason: null, charge: { credits: 0, held: 0, state: 'free', balanceAfter: null },
         }
       },
     }),
@@ -3429,7 +3429,7 @@ test('add_brand_knowledge ingests a text note', async () => {
   })
   assert.equal(captured.input.sourceType, 'text')
   assert.equal(captured.input.text, 'Always credit the customer.')
-  assert.match(res.content[0].text, /Added knowledge item: "Tone rule" \[text\] \(id kn-new\)/)
+  assert.match(res.content[0].text, /Added knowledge item: "Tone rule" \[text\] \(id kn-new\), status pending/)
   assert.match(res.content[0].text, /\nCost: Nothing was charged\.$/)
 })
 
@@ -4253,7 +4253,7 @@ test('import takes no contentId: a tracked post\'s video is analyze_content kind
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
   const imp = tools.find((t) => t.name === 'import')
-  assert.deepEqual(Object.keys(imp.inputSchema.properties).sort(), ['canvaDesignId', 'cardId', 'computer', 'contentType', 'fileName', 'getCost', 'localPath', 'pptxUrl', 'title', 'url'])
+  assert.deepEqual(Object.keys(imp.inputSchema.properties).sort(), ['canvaDesignId', 'cardId', 'computer', 'contentType', 'fileName', 'getCost', 'localPath', 'pptxUrl', 'resolution', 'title', 'url'])
   assert.match(imp.description, /analyze_content with kind video/)
   const analyze = tools.find((t) => t.name === 'analyze_content')
   assert.deepEqual(analyze.inputSchema.properties.kind.enum, ['breakdown', 'scenes', 'video'])
@@ -5268,7 +5268,7 @@ test('every tool that spends reports its cost the same way', async () => {
       transcribe: async () => ({ outputId: 'tr1', transcript: 'hi', language: 'en', wordCount: 1, durationSeconds: 1, charge: CHARGE }),
       createAvatar: async () => ({ avatar: { id: 'av1', shortId: 'abc', appUrl: 'https://app/av1', name: 'Mika' }, status: 'processing', message: '', charge: CHARGE }),
       analyzeContent: async () => ({ contentId: 'c1', analysis: { status: 'complete', sections: [], data: {} }, charge: CHARGE }),
-      addBrandKnowledge: async () => ({ item: { id: 'kn1', title: 'a note', sourceType: 'text' }, charge: CHARGE }),
+      addBrandKnowledge: async () => ({ id: 'kn1', title: 'a note', sourceType: 'text', status: 'ready', failureReason: null, charge: CHARGE }),
       exportProjectAndWait: async () => ({ exportId: 'x1', shortId: 'Exp00001', appUrl: 'https://app/x1', status: 'completed', outputUrl: 'https://cdn/x1.mp4', shareUrl: null, charge: CHARGE }),
       exportAppItemAndWait: async () => ({ exportId: 'x2', shortId: 'Exp00002', appUrl: 'https://app/x2', status: 'completed', outputUrl: 'https://cdn/x2.png', shareUrl: null, charge: CHARGE }),
       import: async () => ({ outputId: 'im1', shortId: 'Imp00001', appUrl: 'https://app/m/Imp00001', url: 'https://cdn/v.mp4', alreadyExisted: false, contentType: 'video', charge: CHARGE }),
@@ -5792,7 +5792,7 @@ test('the style library tools are filed with the editor, use the approved texts,
   assert.ok(!tools.some((t) => t.name === 'delete_style_library'))
   const archiveTool = tools.find((t) => t.name === 'archive')
   assert.ok(archiveTool.inputSchema.properties.assetType.enum.includes('style_library'))
-  assert.match(archiveTool.description, /template, style_library\)/)
+  assert.match(archiveTool.description, /template, style_library, voice\)/)
 
   const listed = await mcp.callTool({ name: 'list_style_libraries', arguments: { archived: true, search: 'mo', sort: 'name', order: 'asc' } })
   assert.match(listed.content[0].text, /^1 style library\(ies\):\n- motion \(id s1, short id sl_ab12cd, version 2, 2 element\(s\), updated 2026-10-19T00:00:00Z\): Shared motion/)

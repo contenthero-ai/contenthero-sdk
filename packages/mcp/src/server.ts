@@ -367,6 +367,7 @@ export function importSourceOf(args: {
   canvaDesignId?: string
   contentType?: string
   fileName?: string
+  resolution?: number
   title?: string
   cardId?: string
 }): ImportSource | string {
@@ -374,8 +375,8 @@ export function importSourceOf(args: {
   if (named.length === 0) return 'import needs exactly one source: url, localPath, localRef, pptxUrl or canvaDesignId.'
   if (named.length > 1) return `import takes exactly one source per call; got ${named.join(' and ')}.`
   const isProject = named[0] === 'pptxUrl' || named[0] === 'canvaDesignId'
-  if (named[0] !== 'url' && (args.contentType !== undefined || args.fileName !== undefined)) {
-    return 'contentType and fileName go with url only.'
+  if (named[0] !== 'url' && (args.contentType !== undefined || args.fileName !== undefined || args.resolution !== undefined)) {
+    return 'contentType, fileName and resolution go with url only.'
   }
   if (named[0] !== 'localPath' && named[0] !== 'localRef' && args.computer !== undefined) return 'computer goes with localPath or localRef only.'
   if (!isProject && (args.title !== undefined || args.cardId !== undefined)) {
@@ -1554,7 +1555,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        return voiceListResult(await client.listVoices({ favorited: args.favorited, limit: args.limit, cursor: args.cursor }))
+        return voiceListResult(await client.listVoices(args))
       } catch (err) {
         return errorResult(err)
       }
@@ -1568,6 +1569,19 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         return voiceResult(await client.getVoice(args.voiceId))
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  // -- save_voice -----------------------------------------------------------
+  tool(
+    'save_voice',
+    async (args, extra) => {
+      try {
+        const client = await getClient(extra)
+        return voiceResult(await client.saveVoice(args.voiceId, { name: args.name }))
       } catch (err) {
         return errorResult(err)
       }
@@ -1744,6 +1758,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           sourceType: args.sourceType,
           text: args.text,
           url: args.url,
+          outputId: args.outputId,
           fileData: args.fileData,
           fileUrl: args.fileUrl,
           fileExt: args.fileExt,
@@ -1753,7 +1768,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           return costResult({ ...(await client.estimateBrandKnowledgeCost(args.brandKitId, input)), modelId: 'adding this knowledge item' })
         }
         const added = await client.addBrandKnowledge(args.brandKitId, input)
-        return brandKnowledgeItemResult(added.item, 'Added', added.charge)
+        return brandKnowledgeItemResult(added, 'Added')
       } catch (err) {
         return errorResult(err)
       }
@@ -2084,11 +2099,11 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           return localImportResult(status!)
         }
 
-        if (args.getCost) return importCostResult(await client.estimateImportCost(source.url), 'url')
+        if (args.getCost) return importCostResult(await client.estimateImportCost(source.url, args.resolution), 'url')
         // The server fetches the url in a background job; wait for it within this call, then answer pending.
         return importedMediaResult(
           await client.import(
-            { url: source.url, contentType: args.contentType, fileName: args.fileName },
+            { url: source.url, contentType: args.contentType, fileName: args.fileName, ...(args.resolution !== undefined ? { resolution: args.resolution } : {}) },
             { timeoutMs: jobWait.waitMs, pollIntervalMs: jobWait.pollMs },
           ),
         )
@@ -2878,8 +2893,23 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         const archived = args.archived ?? true
-        await client.archive(namedTarget(args, { archived }))
+        await client.archive({ assetType: args.assetType, id: args.id, archived })
         return statusActionResult(archived ? 'Archived' : 'Unarchived', args)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  // -- trash ----------------------------------------------------------------
+  tool(
+    'trash',
+    async (args, extra) => {
+      try {
+        const client = await getClient(extra)
+        const trashed = args.trashed ?? true
+        await client.trash({ mediaId: args.mediaId, trashed })
+        return statusActionResult(trashed ? 'Trashed' : 'Restored', args)
       } catch (err) {
         return errorResult(err)
       }

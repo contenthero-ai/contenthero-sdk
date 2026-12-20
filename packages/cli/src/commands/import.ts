@@ -143,6 +143,7 @@ export function registerImport(program: Command): void {
     .option('--name <name>', 'with a url: file name override (used for the extension)')
     .option('--title <text>', 'with --pptx or --canva: the new project\'s title')
     .option('--card <id>', 'with --pptx or --canva: link the new project to this card in the same call (also needs planner:write)')
+    .option('--resolution <pixels>', "with a video page url: the most detail to take, the video's shorter side in pixels (default 1080); --cost lists what the page offers")
     .option('--cost', 'show what the import would spend instead of importing (nothing runs, nothing is charged)')
     .option('--no-wait', 'return at once instead of waiting for a url, --local-path or --local-ref import')
     .option('--timeout <seconds>', 'how long to wait before handing back', toInt, DEFAULT_TIMEOUT_SEC)
@@ -204,10 +205,10 @@ export function registerImport(program: Command): void {
 
       const target = url as string
       if (opts.cost) {
-        emit(await client.estimateImportCost(target), ctx, importCostHuman('url'))
+        emit(await client.estimateImportCost(target, opts.resolution ? Number(opts.resolution) : undefined), ctx, importCostHuman('url'))
         return
       }
-      const input = { url: target, contentType: opts.contentType as string | undefined, fileName: opts.name as string | undefined }
+      const input = { url: target, contentType: opts.contentType as string | undefined, fileName: opts.name as string | undefined, ...(opts.resolution ? { resolution: Number(opts.resolution) } : {}) }
       if (opts.wait === false) {
         emit(await client.startImport(input), ctx, importStartedHuman)
         return

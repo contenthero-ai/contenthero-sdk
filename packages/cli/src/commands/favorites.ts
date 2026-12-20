@@ -3,12 +3,13 @@
  *
  *   favorite <assetType> <id> [--off]
  *   archive  <assetType> <id> [--off]
+ *   trash    <mediaId> [--off]
  *
  * `--off` is what replaced the separate `unfavorite` and `unarchive` commands. They were their positive
  * twins with one value flipped, so the direction lived in the command NAME, which meant the SDK, the MCP
  * and this CLI each carried two of everything for one operation.
  *
- * For a top-level asset, pass its type + id. For media (one output of a generation, an upload, stock), pass
+ * For a top-level asset, pass its type + id. To favorite media (one output of a generation, an upload, stock), pass
  * `media <mediaId>`: the id `media list`, `media search` and `folder get` print (`a1B2c3D4-2` for one output of
  * several). `--variation` is gone: the output is named in the id itself (7.44). Both require favorites:write.
  */
@@ -62,15 +63,29 @@ export function registerFavorites(program: Command): void {
 
   program
     .command('archive')
-    .description('Archive an asset, or restore it with --off (reversible; requires favorites:write)')
-    .argument('<assetType>', TYPES_HELP(ARCHIVE_ASSET_TYPES))
-    .argument('<id>', "the asset id, or the media id when assetType is media (a1B2c3D4-2 for one output of several)")
+    .description('Archive an item, or restore it with --off (reversible; requires favorites:write)')
+    .argument('<assetType>', ARCHIVE_ASSET_TYPES.join(' | '))
+    .argument('<id>', "the item's id")
     .option('--off', 'restore instead of archiving')
     .action(async (assetType: string, id: string, opts: Record<string, unknown>, command: Command) => {
       const target = resolveTarget(assetType, id, ARCHIVE_ASSET_TYPES)
+      if ('mediaId' in target) throw new CliError('A media file is not archived: use `contenthero trash <mediaId>`.', EXIT.USAGE)
       const archived = !opts.off
       const { client, ctx } = makeClient(command)
       await client.archive({ ...target, archived } as ArchiveInput)
       emit({ archived, ...target }, ctx, () => actionHuman(archived ? 'Archived' : 'Unarchived', target))
     })
+
+  program
+    .command('trash')
+    .description('Move a media file to the Trash, or restore it with --off (requires library:write)')
+    .argument('<mediaId>', 'the media id (a1B2c3D4-2 for one output of several)')
+    .option('--off', 'restore from the Trash')
+    .action(async (mediaId: string, opts: Record<string, unknown>, command: Command) => {
+      const trashed = !opts.off
+      const { client, ctx } = makeClient(command)
+      await client.trash({ mediaId, trashed })
+      emit({ trashed, mediaId }, ctx, () => keyValues([[trashed ? 'Trashed' : 'Restored', `media ${mediaId}`]]))
+    })
+
 }

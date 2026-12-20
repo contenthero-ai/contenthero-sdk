@@ -99,6 +99,9 @@ export function describeInputModes(capabilities: Record<string, unknown> | null 
     ...(block?.exclusive ? ['  A request carries the inputs of one mode only; mixing modes is refused.'] : []),
     ...modes.map((md) => {
       const parts = [md.inputTypes.join(', ')]
+      if (md.inputTypes.includes('singleVideo') && md.inputTypes.includes('videoRef')) {
+        parts.push('the first video passed is the source video, any after it are reference videos')
+      }
       if (md.shotKinds?.length) parts.push(`shots: ${md.shotKinds.join(', ')}`)
       if (md.keepsInputLength) parts.push("output keeps the source video's length")
       return `  ${md.id} (${md.label}): ${parts.join('; ')}`
@@ -200,12 +203,34 @@ export function describeLimit(refusal: Pick<LimitError, 'message' | 'actions'> |
   return [err.message, ...(ways.length ? ['Ways to continue:', ...ways] : [])].join('\n')
 }
 
+/** What the cloud would cost to do what the user's computer did not: credits, and about how long. */
+export interface DeviceBlockedCloud {
+  credits: number
+  estimatedSeconds: number
+}
+
+/**
+ * Work kept on the user's own computer that it did not do, in words: why (the server's sentence), that nothing (or nothing
+ * more, when it stopped partway) was rendered and nothing was spent, and when the cloud could do it (`retryWith`), what it
+ * would cost there and how to ask for it. THE one wording, for work refused at once (`DEVICE_BLOCKED`) and for a render the
+ * computer stopped partway (`device_blocked`).
+ */
+export function describeDeviceBlocked(blocked: { message: string; partway: boolean; retryWith?: unknown; cloud?: DeviceBlockedCloud | null }, again: string = DEVICE_BLOCKED_AGAIN): string {
+  const head = `${blocked.message ? `${blocked.message} ` : ''}Nothing ${blocked.partway ? 'more ' : ''}was rendered and nothing was spent.`
+  if (blocked.retryWith === undefined || blocked.retryWith === null) return head
+  const cost = blocked.cloud ? ` In the cloud it would cost ${blocked.cloud.credits} credits and take about ${blocked.cloud.estimatedSeconds} s.` : ''
+  return `${head}${cost} Ask the user, then ${again}.`
+}
+
+/** How a tool call asks for the cloud; a surface with its own words for it (a CLI flag) passes them instead. */
+export const DEVICE_BLOCKED_AGAIN = 'call again with placement cloud'
+
 /**
  * Why a view render produced no image, or some frames of a range, in words: the API's `rendered.error` and
  * `rendered.missingFrames`. Null when the render reported no error. An error the summary does not state reads as a
  * render that simply came back empty, which is what agents saw during the 2026-10-01 export outage.
  */
-export function describeRenderFailure(rendered: Record<string, unknown> | null | undefined): string | null {
+export function describeRenderFailure(rendered: Record<string, unknown> | null | undefined, again: string = DEVICE_BLOCKED_AGAIN): string | null {
   if (!rendered) return null
   const error = rendered.error
   if (!error || typeof error !== 'object' || Array.isArray(error)) return null
@@ -215,8 +240,14 @@ export function describeRenderFailure(rendered: Record<string, unknown> | null |
     const secs = Math.max(1, Math.ceil(retryAfterSeconds))
     return `Rendering is busy and nothing was started. Ask again in ${secs} ${secs === 1 ? 'second' : 'seconds'}.`
   }
-  const why = `${typeof code === 'string' ? code : 'render_failed'}${typeof message === 'string' && message ? `: ${message}` : ''}`
   const missing = Array.isArray(rendered.missingFrames) ? (rendered.missingFrames as unknown[]) : []
+  // The user's computer did not draw it: not a failure, a choice to put to the user, in the words a refused view reads as.
+  if (code === 'device_blocked') {
+    const { retryWith, cloud } = error as { retryWith?: unknown; cloud?: DeviceBlockedCloud }
+    const blocked = describeDeviceBlocked({ message: typeof message === 'string' ? message : '', partway: true, retryWith, cloud }, again)
+    return missing.length > 0 ? `${missing.length} ${missing.length === 1 ? 'frame was' : 'frames were'} not drawn (frames ${missing.join(', ')}). ${blocked}` : blocked
+  }
+  const why = `${typeof code === 'string' ? code : 'render_failed'}${typeof message === 'string' && message ? `: ${message}` : ''}`
   if (missing.length > 0) {
     return `${missing.length} ${missing.length === 1 ? 'frame' : 'frames'} could not be rendered (frames ${missing.join(', ')}). ${why}`
   }

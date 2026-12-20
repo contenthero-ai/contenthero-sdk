@@ -3,18 +3,17 @@
  *   avatar list | get <id>              avatars (base look + default voice), their looks and sheets
  *   avatar create | update | delete     manage them
  *   avatar look add | remove            file existing images onto an avatar, or trash one
- *   voice  list | get <id>              saved voices (ids feed generate audio / lip-sync)
+ *   voice  list | get <id> | save <id>  saved and library voices (ids feed generate audio / lip-sync)
  *
- * ⚠️ VOICES ARE STILL READ-ONLY. Avatars became writable in Phase 7; voice creation stays in the app,
- * because only avatars had a demonstrated agent use case and splitting them keeps the surface honest.
+ * ⚠️ VOICE CREATION (cloning, design) STAYS IN THE APP. `voice save` only adds an existing voice to the account.
  *
  * ⚠️ `avatar look add` FILES AN IMAGE THAT ALREADY EXISTS and costs nothing. To GENERATE a new look,
  * use `generate image --avatar <id>`, which spends credits.
  */
 
 import type { Command } from 'commander'
-import type { Avatar, AvatarListResult, CropValue, Voice, VoiceListResult } from '@contenthero/sdk'
-import { optionFromContract } from '@contenthero/sdk'
+import type { Avatar, AvatarListResult, CropValue, ListVoicesOptions, Voice, VoiceListResult } from '@contenthero/sdk'
+import { optionFromContract, toolDescription } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { costRows, emit, keyValues, table, linkRow, displayId, statusCommand, withMore } from '../output.js'
 import { collect, cropFlag, cropFrom, placementFrom, toJson, withPageFlags, withPlacementFlags } from '../args.js'
@@ -225,30 +224,48 @@ export function registerIdentity(program: Command): void {
       emit(result, ctx, () => `Removed look ${lookId} from ${avatarId}. The image stays in the library.`)
     })
 
-  const voice = program.command('voice').description("Browse the account's saved voices")
+  const voice = program.command('voice').description("Browse the account's voices and the ElevenLabs Voice Library")
 
-  withPageFlags(
-    voice
-      .command('list')
-      .description('List saved voices (favorites first)')
-      .option('--favorite', 'only favorited voices'),
-  )
+  const list = voice.command('list').description(toolDescription('list_voices'))
+  list
+    .option('--library', 'search the ElevenLabs Voice Library')
+    .option('--favorite', 'only favorited voices')
+    .option('--featured', optionFromContract('list_voices', 'featured').description)
+  for (const [flag, field] of [['search', 'search'], ['locale', 'locale'], ['sort', 'sort'], ['order', 'order']] as const) {
+    list.option(`--${flag} <value>`, optionFromContract('list_voices', field).description)
+  }
+  for (const [flag, field] of [['language', 'language'], ['accent', 'accent'], ['gender', 'gender'], ['age', 'age'], ['use-case', 'useCase'], ['category', 'category'], ['descriptive', 'descriptive']] as const) {
+    list.option(`--${flag} <value...>`, optionFromContract('list_voices', field).description)
+  }
+  withPageFlags(list)
     .action(async (opts: Record<string, unknown>, command: Command) => {
       const { client, ctx } = makeClient(command)
+      const { library, favorite, ...rest } = opts
       const page = await client.listVoices({
-        favorited: opts.favorite ? true : undefined,
-        limit: opts.limit as number | undefined,
-        cursor: opts.cursor as string | undefined,
+        ...(rest as ListVoicesOptions),
+        scope: library ? 'library' : undefined,
+        favorited: favorite ? true : undefined,
       })
       emit(page, ctx, (p: VoiceListResult) =>
         withMore(
           table(
-            ['VOICE ID', 'NAME', 'PROVIDER', 'FAV'],
-            p.voices.map((v) => [v.voiceId, v.name ?? '', v.provider ?? '', v.isFavorited ? 'yes' : '']),
+            ['VOICE ID', 'NAME', 'CATEGORY', 'RATE', 'FAV'],
+            p.voices.map((v) => [v.voiceId, v.name ?? '', v.category, v.rateMultiplier ? `${v.rateMultiplier}x` : '', v.isFavorited ? 'yes' : '']),
           ),
           p.nextCursor,
         ),
       )
+    })
+
+  voice
+    .command('save')
+    .description(toolDescription('save_voice'))
+    .argument('<id>', 'the voice id')
+    .option('--name <name>', optionFromContract('save_voice', 'name').description)
+    .action(async (id: string, opts: { name?: string }, command: Command) => {
+      const { client, ctx } = makeClient(command)
+      const v = await client.saveVoice(id, { name: opts.name })
+      emit(v, ctx, (saved: Voice) => `Saved ${saved.name ?? saved.voiceId} (${saved.voiceId}).`)
     })
 
   voice

@@ -45,7 +45,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
       'list_media', 'get_media', 'show_media', 'search_media', 'import', 'download',
       'create_upload', 'sign_upload_parts', 'complete_upload',
       'list_folders', 'get_folder', 'create_folder', 'update_folder', 'delete_folder',
-      'update_media', 'favorite', 'archive', 'share',
+      'update_media', 'favorite', 'archive', 'trash', 'share',
       'list_comments', 'comment',
       'list_app_items', 'get_app_item', 'create_app_item', 'update_app_item',
     ],
@@ -59,7 +59,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     // an avatar, and nothing to do with the editor's Elements panel (templates).
     tools: [
       'list_avatars', 'get_avatar', 'create_avatar', 'update_avatar', 'delete_avatar',
-      'list_voices', 'get_voice',
+      'list_voices', 'get_voice', 'save_voice',
       'list_kling_elements', 'get_kling_element', 'create_kling_element', 'update_kling_element', 'delete_kling_element',
     ],
   },

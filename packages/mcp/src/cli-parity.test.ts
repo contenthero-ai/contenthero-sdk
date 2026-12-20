@@ -49,6 +49,7 @@ const TOOL_TO_CLI: Record<string, string[]> = {
   delete_avatar: ['avatar delete'],
   list_voices: ['voice list'],
   get_voice: ['voice get'],
+  save_voice: ['voice save'],
   list_brand_kits: ['brand-kit list'],
   get_brand_kit: ['brand-kit get'],
   create_brand_kit: ['brand-kit create'],
@@ -128,6 +129,7 @@ const TOOL_TO_CLI: Record<string, string[]> = {
   update_account: ['account update'],
   favorite: ['favorite'],
   archive: ['archive'],
+  trash: ['trash'],
   share: ['share'],
   list_projects: ['project list'],
   get_project: ['project get'],
@@ -205,6 +207,7 @@ const NAMING_RULES: Array<(input: string, tool: string) => string[]> = [
 
 /** Genuine one-off names: tool -> input -> the flag or positional that expresses it. */
 const ALIASES: Record<string, Record<string, string>> = {
+  list_voices: { scope: '--library' },
   generate_image: { sheetType: '--type', sheetName: '--name' },
   generate_video: { audioEnabled: '--audio', negativePrompt: '--negative', referenceVideos: '--ref-video', referenceAudio: '--ref-audio', sourceDurationSeconds: '--source-duration', audioDurationSeconds: '--audio-duration' },
   edit_audio: { clipIds: '--clips' },
@@ -245,7 +248,8 @@ const ALIASES: Record<string, Record<string, string>> = {
   get_style_library: { version: '--at-version' },
   comment: { expectedRevision: '--revision' },
   favorite: { mediaId: '<id>', favorited: '--off' },
-  archive: { mediaId: '<id>', archived: '--off' },
+  archive: { archived: '--off' },
+  trash: { trashed: '--off' },
   share: { mediaIds: '<ids>', id: '<ids>', shared: '--off', shareUrl: '--link' },
   get_transcript: { mediaId: '--media' },
   get_project: { fromFrame: '--from', toFrame: '--to', clipIds: '--clips', moduleNames: '--modules' },

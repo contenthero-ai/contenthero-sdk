@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ServiceUnavailableError } from '@contenthero/sdk'
+import { ContentHeroError, ServiceUnavailableError } from '@contenthero/sdk'
 import {
   outlierListResult,
   modelResult,
@@ -1004,4 +1004,23 @@ test('a canceled export is reported as ended, never as still working', () => {
   const out = body(res)
   assert.match(out, /was canceled: Canceled by the user\./)
   assert.doesNotMatch(out, /Still working/)
+})
+
+/** A call the user's computer refused reads in the words every surface shares, with the cost and the call that asks for the cloud. */
+test('a refusal of the computer names the cloud cost and how to ask for it', () => {
+  const result = errorResult(new ContentHeroError('This computer is offline, so the view cannot start on it.', { status: 409, body: { code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } } }))
+  assert.equal(result.isError, true)
+  assert.equal(
+    (result.content[0] as { text: string }).text,
+    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then call again with placement cloud.',
+  )
+  assert.deepEqual(result.structuredContent, { error: 'This computer is offline, so the view cannot start on it.', code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } })
+})
+
+/** A view whose file is only on that computer offers no cloud: the server sends no `retryWith`, and the line asks for nothing. */
+test('a refusal the cloud cannot take instead offers no cloud', () => {
+  const message = 'The view on this computer did not finish. The original of cam.mp4 (media UNamH3jv) is only on that computer, with no uploaded copy the cloud can draw from.'
+  const result = errorResult(new ContentHeroError(message, { status: 409, body: { code: 'DEVICE_BLOCKED', reason: 'device_failed' } }))
+  assert.equal((result.content[0] as { text: string }).text, `${message} Nothing was rendered and nothing was spent.`)
+  assert.deepEqual(result.structuredContent, { error: message, code: 'DEVICE_BLOCKED', reason: 'device_failed' })
 })

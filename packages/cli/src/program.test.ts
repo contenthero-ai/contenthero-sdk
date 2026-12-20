@@ -101,12 +101,10 @@ test('brand-kit exposes its verbs, with sections folded into update', () => {
   assert.ok(!subs.includes('archive'), 'brand-kit should no longer have its own archive subcommand')
 })
 
-test('avatar is a full CRUD surface and voice is still read-only', () => {
-  // ⚠️ THE ASYMMETRY IS DELIBERATE, NOT AN OVERSIGHT. Avatars became writable in Phase 7; voice
-  // creation stays in the app because only avatars had a demonstrated agent use case. Asserting
-  // voice's shape too is what makes a later accidental voice write show up as a decision.
+test('avatar is a full CRUD surface and voice only saves what exists', () => {
+  // Voice creation (cloning, design) stays in the app: `voice save` adds an existing voice and nothing else writes.
   assert.deepEqual(subcommands('avatar').sort(), ['create', 'delete', 'get', 'list', 'look', 'sheet', 'update'])
-  assert.deepEqual(subcommands('voice').sort(), ['get', 'list'])
+  assert.deepEqual(subcommands('voice').sort(), ['get', 'list', 'save'])
 })
 
 test('avatar look add/remove exist as their own verbs', () => {

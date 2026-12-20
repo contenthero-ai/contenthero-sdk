@@ -14,10 +14,13 @@ test('an upload prints the name it was given', () => {
 import { before, after } from 'node:test'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildProgram } from '../program.js'
+
+/** Every folder this file makes is inside this one, removed when the file ends, passed or not. */
+const root = mkdtempSync(join(tmpdir(), 'ch-upload-'))
 
 type Seen = { method: string; path: string; body: Record<string, unknown> | null; bytes: number; headers: Record<string, string | string[] | undefined> }
 let server: Server
@@ -70,10 +73,13 @@ before(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
-after(() => server.close())
+after(() => {
+  server.close()
+  rmSync(root, { recursive: true, force: true })
+})
 
 function fileWith(name: string, content: string): string {
-  const file = join(mkdtempSync(join(tmpdir(), 'ch-upload-')), name)
+  const file = join(mkdtempSync(join(root, 'case-')), name)
   writeFileSync(file, content)
   return file
 }
