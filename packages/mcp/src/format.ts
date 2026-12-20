@@ -4132,3 +4132,11 @@ export function appIndexResult(apps: AppIndexEntry[]): CallToolResult {
 export function appSchemaResult(app: AppSchema): CallToolResult {
   return compactJson(app)
 }
+
+/** get_schema kind 'input': the full shape of one field the tool list carries in short, or with no name, the names. */
+export function inputShapeResult(fields: Map<string, unknown>, name: string | undefined): CallToolResult {
+  if (name === undefined) return text(lines([...fields.keys()].map((n) => `- ${n}`)))
+  const field = fields.get(name)
+  if (!field) return errorResult(new Error(`There is no input named "${name}". Call get_schema kind 'input' without a name for the names.`))
+  return compactJson(field)
+}

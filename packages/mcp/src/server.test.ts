@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { ContentHero, ValidationError, GenerationTimeoutError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION } from '@contenthero/sdk'
+import { ContentHero, ValidationError, GenerationTimeoutError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION, inputReferences, listedInputSchema, type ContractToolName } from '@contenthero/sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { buildServer, attachmentsFor, registerTools, MEDIA_HOST } from './server.js'
 import { completedResult } from './format.js'
@@ -2598,7 +2598,7 @@ test('update_card moves a SET through updateCards, and reports the count', async
   )
   const res = await mcp.callTool({
     name: 'update_card',
-    arguments: { cardId: 'p1', cardIds: ['p1', 'p2', 'p3'], spaceId: 'sp2', stage: 'review' },
+    arguments: { cardIds: ['p1', 'p2', 'p3'], spaceId: 'sp2', stage: 'review' },
   })
 
   assert.equal(singleCalled, false)
@@ -2608,6 +2608,8 @@ test('update_card moves a SET through updateCards, and reports the count', async
   // `cardIds` is the ADDRESSING, not a field to write, so it must not reach the patch.
   assert.equal('cardIds' in captured.input, false)
   assert.match(res.content[0].text, /Updated 3 cards/)
+  const both = await mcp.callTool({ name: 'update_card', arguments: { cardId: 'p1', cardIds: ['p2'] } })
+  assert.match(both.content[0].text, /Pass cardId or cardIds, not both/)
 })
 
 test('update_card reorders assets by sending the same ids in a new order', async () => {
@@ -4065,7 +4067,7 @@ test("get_schema kind 'effect' lists the effects, reads one by name, and refuses
   assert.match(one, /Keyframeable on a clip \(effects\.<id>\.<param>\): radius/)
   const refused = await mcp.callTool({ name: 'get_schema', arguments: { kind: 'export', name: 'glow' } })
   assert.ok(refused.isError)
-  assert.match(refused.content[0].text, /kind 'export' takes no name; it belongs to kinds 'effect', 'timeline', 'layer' and 'app'\./)
+  assert.match(refused.content[0].text, /kind 'export' takes no name; it belongs to kinds 'effect', 'timeline', 'layer', 'app' and 'input'\./)
   assert.deepEqual(asked, ['list', 'get glow'])
 })
 
@@ -4253,7 +4255,7 @@ test('import takes no contentId: a tracked post\'s video is analyze_content kind
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
   const imp = tools.find((t) => t.name === 'import')
-  assert.deepEqual(Object.keys(imp.inputSchema.properties).sort(), ['canvaDesignId', 'cardId', 'computer', 'contentType', 'fileName', 'getCost', 'localPath', 'pptxUrl', 'resolution', 'title', 'url'])
+  assert.deepEqual(Object.keys(imp.inputSchema.properties).sort(), ['canvaDesignId', 'cardId', 'computer', 'contentType', 'fileName', 'getCost', 'localPath', 'localRef', 'pptxUrl', 'resolution', 'title', 'url'])
   assert.match(imp.description, /analyze_content with kind video/)
   const analyze = tools.find((t) => t.name === 'analyze_content')
   assert.deepEqual(analyze.inputSchema.properties.kind.enum, ['breakdown', 'scenes', 'video'])
@@ -6147,11 +6149,17 @@ test('update_stage answers with the stage and no position, since the API carries
   assert.match(res.content[0].text, /^Stage Done/)
 })
 
+/** The fields of one logo: `logos` is listed in short, so its full shape is the one get_schema kind 'input' answers. */
+function logoFields(tool: 'create_brand_kit' | 'update_brand_kit'): Record<string, unknown> {
+  const field = inputReferences(tool).get(`${tool}.logos`) as { items: { properties: Record<string, unknown> } }
+  return field.items.properties
+}
+
 test('a brand kit logo is sent with isPrimary, the name the API reads', async () => {
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
-  const schema = tools.find((t) => t.name === 'update_brand_kit')?.inputSchema as { properties: { logos: { items: { properties: Record<string, unknown> } } } }
-  const fields = Object.keys(schema.properties.logos.items.properties)
+  assert.ok(tools.some((t) => t.name === 'update_brand_kit'))
+  const fields = Object.keys(logoFields('update_brand_kit'))
   assert.ok(fields.includes('isPrimary'))
   assert.equal(fields.includes('is_primary'), false)
 })
@@ -6165,8 +6173,8 @@ test('a brand kit logo can be marked isDisplay, on create and update alike', asy
   )
   const { tools } = await mcp.listTools()
   for (const name of ['create_brand_kit', 'update_brand_kit']) {
-    const schema = tools.find((t) => t.name === name)?.inputSchema as { properties: { logos: { items: { properties: Record<string, unknown> } } } }
-    assert.ok('isDisplay' in schema.properties.logos.items.properties, `${name} offers isDisplay`)
+    assert.ok(tools.some((t) => t.name === name))
+    assert.ok('isDisplay' in logoFields(name), `${name} offers isDisplay`)
   }
   await mcp.callTool({ name: 'update_brand_kit', arguments: { brandKitId: 'bk1', logos: [{ url: 'https://x/icon.png', isDisplay: true }] } })
   assert.deepEqual((sent.update as { logos: unknown }).logos, [{ url: 'https://x/icon.png', isDisplay: true }])
@@ -6641,7 +6649,8 @@ test('update_template names the MediaRef shape its props take and refuses stored
 
 /**
  * THE LISTING IS THE CONTRACT. The app declares every tool's description and input in `lib/api/contract`; the MCP lists
- * them verbatim (`x-dynamic` markers included) and a hand edit here cannot change what a host sees. The app's own
+ * them verbatim (`x-dynamic` markers included, a field marked `x-reference` in its derived short form) and a hand edit
+ * here cannot change what a host sees. The app's own
  * `agent-contract-pinned` test reads the same listing the same way, so this holds the comparison it will make.
  */
 test('listTools equals the agent contract, tool by tool and field by field, and lists nothing outside it', async () => {
@@ -6654,7 +6663,7 @@ test('listTools equals the agent contract, tool by tool and field by field, and 
     const listed = byName.get(c.name)!
     assert.equal(listed.description, c.description.mcp, `${c.name} description`)
     const { $schema: _ignored, ...schema } = listed.inputSchema as Record<string, unknown>
-    assert.deepEqual(schema, c.inputSchema, `${c.name} inputSchema`)
+    assert.deepEqual(schema, listedInputSchema(c.name as ContractToolName), `${c.name} inputSchema`)
   }
 })
 

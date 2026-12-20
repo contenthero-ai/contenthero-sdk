@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.4.67
+
+- `import` takes `localRef`, so a file listed from the computer can be added. `update_folder` and `update_card` take `folderId` or `folderIds` (`cardId` or `cardIds`), exactly one.
+- Shorter tool list: descriptions are tightened and long input shapes are read with `get_schema` kind `input`. No tool or parameter changed. New dark server icon.
+
 ## 0.4.66
 
 - Voices: `list_voices` searches the ElevenLabs Voice Library with `scope: library`, `get_voice` reads any voice and the new `save_voice` keeps one. Any voice id works for speech and lip sync, and `archive` removes a saved voice.

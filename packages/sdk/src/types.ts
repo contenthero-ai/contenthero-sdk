@@ -5634,6 +5634,11 @@ export interface StartExportInput {
   quality?: string
   /** Keep the watermark. Removing it is plan-gated. Defaults true. */
   watermark?: boolean
+  /**
+   * Canvas only, every format: the ids of the slides to export, as `getProject` returns them. Output follows the deck
+   * order; a hidden slide is exported only when named. Omitted, every visible slide.
+   */
+  slides?: string[]
   /** Editor still (png/jpg) only: the timeline frame to render. Clamped to the composition length. Defaults 0. */
   frame?: number
   /** Subtitles (srt, vtt) only: the longest a line may be, 20 to 80 characters. Defaults 42. */

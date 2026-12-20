@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.4.64
+
+- `targetsOf`: a tool that takes one id or a list takes exactly one of the two.
+- `listedInputSchema` and `inputReferences`: a tool's long input fields are listed in a short form, and `get_schema` kind `input` answers their full shape. Validation is unchanged.
+
 ## 0.4.63
 
 - Voices: `listVoices` takes `scope: 'library'` to search the ElevenLabs Voice Library, with filters; `getVoice` reads any voice by id and `saveVoice` keeps one in the account. `rateMultiplier`, when set, multiplies the price of a generation with that voice.

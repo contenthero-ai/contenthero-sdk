@@ -69,7 +69,10 @@ import {
   contentVideosPending,
   toolAnnotations,
   toolDescription,
+  listedInputSchema,
+  inputReferences,
   toolInputSchema,
+  targetsOf,
   toolTitle,
   toolAudience,
   type AppId,
@@ -152,6 +155,7 @@ import {
   appItemListResult,
   appItemResult,
   appSchemaResult,
+  inputShapeResult,
   styleLibraryResult,
   styleLibraryWrittenResult,
   templateResult,
@@ -1235,7 +1239,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         }),
       )
     rawRegisterTool(name, { ...config, title, annotations, description: toolDescription(name, 'mcp'), inputSchema: contractInput(name) } as never, inCall as never)
-    listed.push({ name, title, description: toolDescription(name, 'mcp'), inputSchema: toolInputSchema(name) as unknown as Tool['inputSchema'], annotations, _meta: config._meta })
+    listed.push({ name, title, description: toolDescription(name, 'mcp'), inputSchema: listedInputSchema(name) as unknown as Tool['inputSchema'], annotations, _meta: config._meta })
   }
 
   // -- generate_image -------------------------------------------------------
@@ -1884,7 +1888,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           removeItems: args.removeItems,
           moveItem: args.moveItem,
         }
-        const targets: string[] = args.folderIds?.length ? args.folderIds : [args.folderId]
+        const targets = targetsOf(args.folderId, args.folderIds, 'folderId', 'folderIds')
+        if (typeof targets === 'string') return errorResult(new Error(targets))
         const folders = targets.length > 1
           ? await client.updateFolders(targets, patch)
           : [await client.updateFolder(targets[0]!, patch)]
@@ -2171,14 +2176,19 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         if (args.jsonSchema && args.kind !== 'timeline' && args.kind !== 'layer') {
           return errorResult(new Error(`kind '${args.kind}' takes no jsonSchema; it belongs to kinds 'timeline' and 'layer'.`))
         }
-        if (args.name !== undefined && args.kind !== 'effect' && args.kind !== 'timeline' && args.kind !== 'layer' && args.kind !== 'app') {
-          return errorResult(new Error(`kind '${args.kind}' takes no name; it belongs to kinds 'effect', 'timeline', 'layer' and 'app'.`))
+        if (args.name !== undefined && args.kind !== 'effect' && args.kind !== 'timeline' && args.kind !== 'layer' && args.kind !== 'app' && args.kind !== 'input') {
+          return errorResult(new Error(`kind '${args.kind}' takes no name; it belongs to kinds 'effect', 'timeline', 'layer', 'app' and 'input'.`))
         }
         if (args.detail !== undefined && args.kind !== 'timeline' && args.kind !== 'layer') {
           return errorResult(new Error(`kind '${args.kind}' takes no detail; it belongs to kinds 'timeline' and 'layer'.`))
         }
         if (args.format && !args.platform) {
           return errorResult(new Error("format narrows one platform: pass platform with it, or omit both to list the platforms."))
+        }
+        // Answered from the contract this server validates with, so what is read is what is accepted.
+        if (args.kind === 'input') {
+          const staff = !opts.isStaff || (await opts.isStaff(extra))
+          return inputShapeResult(listedReferences(staff), args.name)
         }
         const client = await getClient(extra)
         // The index by default, one entry by name, or the whole schema; the server refuses a combination it cannot read.
@@ -2583,9 +2593,10 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           ...(assets !== undefined ? { assets: assets as CardAssetInput[] } : {}),
           ...(notesEdits !== undefined ? { notesEdits: notesEdits as NotesEdit[] } : {}),
         }
-        // `cardIds` widens the path id, matching update_folder's folderId / folderIds. One card still
+        // One id or a list, as update_folder takes folderId or folderIds. One card still
         // goes through updateCard so the single-card response shape is unchanged for every caller.
-        const targets = cardIds?.length ? cardIds : [cardId]
+        const targets = targetsOf(cardId, cardIds, 'cardId', 'cardIds')
+        if (typeof targets === 'string') return errorResult(new Error(targets))
         if (targets.length > 1) {
           const cards = await client.updateCards(targets, patch)
           return text(`Updated ${cards.length} cards.`)
@@ -3548,6 +3559,12 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     }
   })
 
+  /** Every field the listing carries in short, for one kind of caller: a staff tool or input stays with staff. */
+  function listedReferences(staff: boolean): Map<string, unknown> {
+    const tools = listed.map((t) => t.name as ContractToolName).filter((name) => staff || toolAudience(name) !== 'staff')
+    return new Map(tools.flatMap((name) => [...inputReferences(name)].filter(([, field]) => staff || field['x-staffOnly'] !== true)))
+  }
+
   server.server.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
     if (!opts.isStaff || (await opts.isStaff(extra))) return { tools: listed }
     return { tools: listed.filter((t) => toolAudience(t.name as ContractToolName) !== 'staff').map(withoutStaffOnlyInputs) }
@@ -3632,10 +3649,9 @@ export const SERVER_INFO: Implementation = {
      * intermediate entries let it pick something closer. Offered rather than relied on: Gemini's card
      * looks equally soft for a flat square with no detail to lose, so the renderer is the likelier cause.
      */
-    { src: 'https://app.contenthero.ai/icon.png', mimeType: 'image/png', sizes: ['512x512'] },
-    { src: 'https://app.contenthero.ai/icon-256.png', mimeType: 'image/png', sizes: ['256x256'] },
-    { src: 'https://app.contenthero.ai/icon-128.png', mimeType: 'image/png', sizes: ['128x128'] },
-    { src: 'https://app.contenthero.ai/favicon.svg', mimeType: 'image/svg+xml', sizes: ['any'] },
+    { src: 'https://app.contenthero.ai/directory-icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
+    { src: 'https://app.contenthero.ai/directory-icon-256.png', mimeType: 'image/png', sizes: ['256x256'] },
+    { src: 'https://app.contenthero.ai/directory-icon-128.png', mimeType: 'image/png', sizes: ['128x128'] },
   ],
 }
 

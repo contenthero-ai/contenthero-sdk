@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as sdk from './index.js'
 import { AGENT_CONTRACT, AGENT_CONTRACT_VERSION, toolDescription } from './contract.generated.js'
-import { contractChoices, optionFromContract } from './contract.js'
+import { contractChoices, optionFromContract, targetsOf } from './contract.js'
 
 const artifact = JSON.parse(readFileSync(new URL('../contract/agent-contract.json', import.meta.url), 'utf8')) as {
   version: string
@@ -40,4 +40,12 @@ test('a CLI option reads its words and choices from the contract', () => {
   assert.deepEqual(sort.choices, contractChoices('list_projects', 'sort'))
   assert.deepEqual(sort.choices, sdk.LIST_SORTS.projects)
   assert.throws(() => optionFromContract('list_projects', 'nope'))
+})
+
+test('targetsOf takes exactly one of an id and a list of ids', () => {
+  assert.deepEqual(targetsOf('a', undefined, 'folderId', 'folderIds'), ['a'])
+  assert.deepEqual(targetsOf(undefined, ['a', 'b'], 'folderId', 'folderIds'), ['a', 'b'])
+  assert.deepEqual(targetsOf('a', [], 'folderId', 'folderIds'), ['a'])
+  assert.equal(targetsOf('a', ['b'], 'folderId', 'folderIds'), 'Pass folderId or folderIds, not both.')
+  assert.equal(targetsOf(undefined, undefined, 'cardId', 'cardIds'), 'Pass cardId, or cardIds for several.')
 })

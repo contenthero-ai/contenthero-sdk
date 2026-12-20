@@ -1,7 +1,7 @@
 /**
  * `contenthero export` - render a project into a file (the MCP's `export`), the counterpart of `contenthero import`.
  *
- *   export <projectId> [--format mp4|png|jpg|pdf|pptx] [--resolution <r>] [--frame <n>] [--no-watermark] [--loudness <lufs|off>] [--wait]
+ *   export <projectId> [--format mp4|png|jpg|pdf|pptx] [--resolution <r>] [--slides <id,id>] [--frame <n>] [--no-watermark] [--loudness <lufs|off>] [--wait]
  *   export get <exportId>                                        one export: its file, state and details (requires editor:read)
  *   export delete <exportId> --yes                               PERMANENTLY delete one export (requires editor:write)
  *   export list <projectId> [--limit] [--cursor]                 its exports, newest first (requires editor:read)
@@ -20,7 +20,7 @@ import {
 import { makeClient } from '../context.js'
 import { emit, statusCommand, table, withMore } from '../output.js'
 import { CliError, EXIT } from '../errors.js'
-import { toInt, toLoudness, toPlacement, withPageFlags } from '../args.js'
+import { toInt, toList, toLoudness, toPlacement, withPageFlags } from '../args.js'
 
 export function registerExport(program: Command): void {
   const exportCommand = program
@@ -30,6 +30,7 @@ export function registerExport(program: Command): void {
     .option('--format <format>', 'a format `contenthero schema get export` lists (default mp4)')
     .option('--resolution <res>', 'output resolution for ANY format: 480p|720p|1080p|2k|4k. Defaults 720p for an editor mp4, the project native size for a still. 1080p+ is plan-gated')
     .option('--quality <q>', 'mp4 quality: low|recommended|high')
+    .option('--slides <ids>', 'canvas only, every format: comma-separated ids of the slides to export, as `projects get` returns them; a hidden slide is exported only when named (default every visible slide)', toList)
     .option('--frame <n>', 'editor still (png/jpg) only: timeline frame to render (default 0)', toInt)
     .option('--no-watermark', 'remove the watermark (plan-gated)')
     .option('--loudness <lufs|off>', "video and sound only: this export's loudness, a target in LUFS or off, in place of the project's own (default the project's)", toLoudness)
@@ -47,6 +48,7 @@ export function registerExport(program: Command): void {
         format: opts.format as string | undefined,
         resolution: opts.resolution as string | undefined,
         quality: opts.quality as string | undefined,
+        ...(opts.slides !== undefined ? { slides: opts.slides as string[] } : {}),
         ...(opts.frame !== undefined ? { frame: opts.frame as number } : {}),
         ...(opts.maxCharsPerLine !== undefined ? { maxCharsPerLine: opts.maxCharsPerLine as number } : {}),
         ...(opts.maxLinesPerCard !== undefined ? { maxLinesPerCard: opts.maxLinesPerCard as number } : {}),

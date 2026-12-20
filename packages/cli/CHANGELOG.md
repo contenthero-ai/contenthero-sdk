@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.55
+
+- `export` takes `--slides <id,id>` on a canvas project: only those slides are exported.
+
 ## 0.3.54
 
 - Voices: `voice list --library` searches the ElevenLabs Voice Library, `voice get` reads any voice and the new `voice save` keeps one in the account.
