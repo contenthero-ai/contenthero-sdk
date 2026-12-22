@@ -223,7 +223,13 @@ export function describeDeviceBlocked(blocked: { message: string; partway: boole
 }
 
 /** How a tool call asks for the cloud; a surface with its own words for it (a CLI flag) passes them instead. */
-export const DEVICE_BLOCKED_AGAIN = 'call again with placement cloud'
+export const DEVICE_BLOCKED_AGAIN = 'call again with maxCredits, the most credits they agree to'
+
+/** What a render answer says it cost the user; null when it says nothing. */
+export function describeRenderCredits(rendered: Record<string, unknown> | null | undefined): string | null {
+  const credits = (rendered?.cost as { credits?: unknown } | undefined)?.credits
+  return typeof credits === 'number' ? `Credits spent on this render: ${credits}.` : null
+}
 
 /**
  * Why a view render produced no image, or some frames of a range, in words: the API's `rendered.error` and

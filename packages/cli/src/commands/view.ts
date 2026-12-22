@@ -39,6 +39,7 @@ import {
   describeClip,
   describeCodeWarnings,
   describeRenderFailure,
+  describeRenderCredits,
   describeRenderProgress,
   describeAdjusted,
   describeSoundMeasurement,
@@ -157,8 +158,9 @@ function renderedLines(rendered: Record<string, unknown> | null): string[] {
   ]
   const progress = describeRenderProgress(rendered)
   const failure = describeRenderFailure(rendered, CLI_CLOUD_AGAIN)
+  const spent = describeRenderCredits(rendered)
   const warned = describeCodeWarnings(Array.isArray(rendered.warnings) ? (rendered.warnings as CodeDiagnostic[]) : null)
-  return [sound, audio, ...heard, progress, ...describeAdjusted(rendered.adjusted), failure, warned].filter((line): line is string => Boolean(line))
+  return [sound, audio, ...heard, progress, ...describeAdjusted(rendered.adjusted), failure, spent, warned].filter((line): line is string => Boolean(line))
 }
 
 /**
@@ -263,6 +265,7 @@ export function registerView(program: Command): void {
     .option('--to-sec <n>', "end of a source's window, in its own seconds (omit to run to its end)", (v) => Number(v))
     .option('--at-sec <list>', 'frames at exactly these seconds of a source, instead of spread across a window, separated by commas', parseSeconds)
     .option('--placement <where>', optionFromContract('view', 'placement').description, toPlacement)
+    .option('--max-credits <credits>', optionFromContract('view', 'maxCredits').description, (v) => Number(v))
     .option('--live', 'also return what the user is looking at beside a render')
     .option('--tracks <ids>', "render only these tracks, every clip on them, picture and sound, on the timeline's own frame numbers; the project is untouched (separated by commas)", parseIds)
     .option('--clips <ids>', "render only these clips, picture and sound, on the timeline's own frame numbers; the project is untouched (separated by commas)", parseIds)
@@ -344,6 +347,7 @@ export function registerView(program: Command): void {
         atSec: opts.atSec as number[] | undefined,
         live: Boolean(opts.live) || undefined,
         placement: opts.placement as 'device' | 'cloud' | undefined,
+        maxCredits: opts.maxCredits as number | undefined,
         trackIds: opts.tracks as string[] | undefined,
         clipIds: opts.clips as string[] | undefined,
         find: opts.find as string | undefined,

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `export` and `import`: when a status read fails after the job started, the answer is the job's id and how to follow it, never a retry that would make a second one.
+- `list_exports` lists exports saved on your computer, with the path.
+
+## 0.4.68
+
+- Tags on media: `update_media` takes `tags`, `list_media` and `search_media` filter by them, and results list each item's tags. Search results and folder items name the machine's words `keywords`.
+- `view` takes `maxCredits`: a cloud render is drawn only with the credits you agreed to, and every render answer states the credits spent.
+
 ## 0.4.67
 
 - `import` takes `localRef`, so a file listed from the computer can be added. `update_folder` and `update_card` take `folderId` or `folderIds` (`cardId` or `cardIds`), exactly one.

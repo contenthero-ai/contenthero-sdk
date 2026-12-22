@@ -153,7 +153,7 @@ import type {
   AudioMapAnswer,
   EvidenceSheet,} from '@contenthero/sdk'
 import { describeLevels, type LevelsPart } from '@contenthero/sdk'
-import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeDeviceBlocked, describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
+import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderCredits, describeDeviceBlocked,describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
 export function text(body: string, isError = false): CallToolResult {
   return { content: [{ type: 'text', text: body }], isError }
@@ -1411,7 +1411,8 @@ export function mediaListResult(page: MediaListResult): CallToolResult {
     // Every item is a single variation carrying its resolved url; surface it inline so the agent can
     // reference the media directly (e.g. add it to a timeline) without a get call.
     const urlStr = listingLink(m) || LOCAL_ONLY_LISTING
-    return `- [${m.kind ?? 'file'}] ${m.model ?? ''} (${idOf({ id: m.mediaId, appUrl: m.appUrl }, 'media')})${varTag}${favTag}${originTag}${displayStr}${nameStr}${descStr}${durStr}${sizeStr}${assetStr} | ${m.source}${promptStr}${urlStr}`
+    const tagStr = m.tags?.length ? ` | tags: ${m.tags.join(', ')}` : ''
+    return `- [${m.kind ?? 'file'}] ${m.model ?? ''} (${idOf({ id: m.mediaId, appUrl: m.appUrl }, 'media')})${varTag}${favTag}${originTag}${displayStr}${nameStr}${descStr}${durStr}${sizeStr}${assetStr}${tagStr} | ${m.source}${promptStr}${urlStr}`
   })
   return text(lines([`${items.length} item(s):`, ...rows, moreLine(page.nextCursor)]))
 }
@@ -1429,7 +1430,8 @@ export function mediaSearchResult(page: SearchMediaPage): CallToolResult {
       ? ` | scenes: ${r.scenes.map((s) => `${(s.startMs / 1000).toFixed(1)}-${(s.endMs / 1000).toFixed(1)}s`).join(', ')}`
       : ''
     const urlStr = listingLink(r)
-    return `- ${kindTag} (${idOf({ id: r.mediaId, appUrl: r.appUrl }, 'media')})${rel}${writtenStr}${summaryStr}${scenesStr}${urlStr}`
+    const tagStr = r.tags?.length ? ` | tags: ${r.tags.join(', ')}` : ''
+    return `- ${kindTag} (${idOf({ id: r.mediaId, appUrl: r.appUrl }, 'media')})${rel}${writtenStr}${summaryStr}${tagStr}${scenesStr}${urlStr}`
   })
   return text(lines([`${results.length} match(es) (most relevant first):`, ...rows, moreLine(page.nextCursor)]))
 }
@@ -1458,7 +1460,8 @@ export function folderContentsResult({ folder, items, nextCursor }: FolderConten
       const rel = i.relevance != null ? ` | ${Math.round(i.relevance * 100)}%` : ''
       const fav = i.isFavorited ? ' [favorite]' : ''
       const summ = (i.description ? ` | ${clipped(i.description, 80)}` : '') + (i.summary ? ` | ${clipped(i.summary, 80)}` : '')
-      return `- [${i.kind ?? 'media'}] (${idOf({ id: i.mediaId, appUrl: i.appUrl }, 'media')})${rel}${fav}${summ}${listingLink(i)}`
+      const tagStr = i.tags?.length ? ` | tags: ${i.tags.join(', ')}` : ''
+      return `- [${i.kind ?? 'media'}] (${idOf({ id: i.mediaId, appUrl: i.appUrl }, 'media')})${rel}${fav}${summ}${tagStr}${listingLink(i)}`
     }
     return `- [${i.type}] ${i.name} (${idOf(i)})${i.subtype ? ` | ${i.subtype}` : ''}`
   })
@@ -2001,7 +2004,10 @@ function describeAdded(detail: LocalImportDetail): string {
 
 /** import's answer for localPath: what was added, why it failed, or how to follow it while the computer works. */
 export function localImportResult(status: JobStatusResult): CallToolResult {
-  if (status.state === 'unanswered') return text(jobStatusRow(status), true)
+  // The add was started, so a status that could not be read leaves it running: its id is the answer, never a bare error.
+  if (status.state === 'unanswered') {
+    return text(`The computer is adding the files, but its progress could not be read just now (${status.reason}). Wait for it with ${statusCallFor([{ id: status.id, kind: 'add' }])}; calling import again would ask the computer twice.`)
+  }
   if (status.state === 'failed') return text(status.reason ?? 'The files could not be added.', true)
   if (status.state === 'settled') {
     const detail = status.kind === 'add' && status.detail ? describeAdded(status.detail) : 'done'
@@ -3079,7 +3085,7 @@ export function connectedAccountResult(a: ConnectedAccount): CallToolResult {
 /** The one line a blocked device and its cloud quote read as: nothing rendered and nothing was spent. */
 function deviceBlockedOf(err: unknown): { line: string; data: { reason?: string; cloud?: { credits: number; estimatedSeconds: number } } } | null {
   if (!(err instanceof ContentHeroError) || err.status !== 409) return null
-  const body = err.body as { code?: string; reason?: string; retryWith?: { placement: 'cloud' }; cloud?: { credits: number; estimatedSeconds: number } } | null
+  const body = err.body as { code?: string; reason?: string; retryWith?: { maxCredits?: number }; cloud?: { credits: number; estimatedSeconds: number } } | null
   if (body?.code !== 'DEVICE_BLOCKED') return null
   // The cloud is offered only when the server says it can draw this (`retryWith`): not for files only on that computer.
   return { line: describeDeviceBlocked({ message: err.message, partway: false, retryWith: body.retryWith, cloud: body.cloud }), data: { reason: body.reason, ...(body.retryWith ? { retryWith: body.retryWith, cloud: body.cloud } : {}) } }
@@ -3350,6 +3356,8 @@ function renderedSection(
   }
   const failure = describeRenderFailure(rendered)
   if (failure) lines.push(failure)
+  const spent = describeRenderCredits(rendered)
+  if (spent) lines.push(spent)
   const warned = describeCodeWarnings(Array.isArray(rendered.warnings) ? (rendered.warnings as CodeDiagnostic[]) : null)
   if (warned) lines.push(warned)
   return { json, lines, images: [...shown.admitted, ...drawn.admitted], remaining: drawn.remaining }
@@ -3654,7 +3662,10 @@ export function projectVersionListResult(projectId: string, { versions, nextCurs
   return text(lines([`${versions.length} version(s) of project ${projectId}, newest first:`, ...rows, moreLine(nextCursor)]))
 }
 
-/** A page of a project's exports, newest first: one row each, with its download and share page once finished. */
+/** Where an export saved on the user's computer is: one wording for a listed export and one read by id. */
+const savedPlace = (e: { savedPath?: string; computer?: string }): string => `saved on ${e.computer ? `the computer "${e.computer}"` : "the user's computer"} at ${e.savedPath}`
+
+/** A page of a project's exports, newest first: one row each, with its download and share page (or where it was saved) once finished. */
 export function exportListResult(projectId: string, { exports, nextCursor }: ExportListResult): CallToolResult {
   if (!exports.length) return text(`Project ${projectId} has no exports.`)
   const rows = exports.map((e) => {
@@ -3662,7 +3673,7 @@ export function exportListResult(projectId: string, { exports, nextCursor }: Exp
     const kind = e.exportType ? ` | ${e.exportType}` : ''
     const loudness = describeExportLoudness(e.loudness)
     const handle: JobHandle = { id: e.exportId, shortId: e.shortId, appUrl: e.appUrl, kind: 'export' }
-    const files = done ? `${e.outputUrl ? ` | download: ${e.outputUrl}` : ''}${e.shareUrl ? ` | share page: ${e.shareUrl}` : ''}${loudness ? ` | ${loudness}` : ''}` : ` | ${e.status} (wait with ${statusCallFor([handle])})`
+    const files = done ? `${e.savedPath ? ` | ${savedPlace(e)}` : ''}${e.outputUrl ? ` | download: ${e.outputUrl}` : ''}${e.shareUrl ? ` | share page: ${e.shareUrl}` : ''}${loudness ? ` | ${loudness}` : ''}` : ` | ${e.status} (wait with ${statusCallFor([handle])})`
     return `- ${jobName(handle)} | ${e.createdAt}${kind}${e.title ? ` | "${e.title}"` : ''}${files}`
   })
   return text(lines([`${exports.length} export(s) of project ${projectId}, newest first:`, ...rows, moreLine(nextCursor)]))
@@ -3807,7 +3818,13 @@ export function exportJobResult(job: Omit<ExportJob, 'appUrl' | 'shortId'> & { a
   const name = jobName(handle)
   if (job.status === 'completed') {
     const share = describeExportShareLink(job.shareUrl)
-    return text(withCodeWarnings(withExportLoudness(`Export ${name} completed.\nDownload: ${job.outputUrl}${share ? `\n${share}` : ''}`, job.loudness), job.warnings))
+    // A file saved on the user's computer was never uploaded: it is where it was saved, with no link to download.
+    const delivered = job.savedPath
+      ? `S${savedPlace(job).slice(1)}. It was not uploaded, so it has no download link.`
+      : job.outputUrl
+        ? `Download: ${job.outputUrl}`
+        : 'It has no download link.'
+    return text(withCodeWarnings(withExportLoudness(`Export ${name} completed.\n${delivered}${share ? `\n${share}` : ''}`, job.loudness), job.warnings))
   }
   if (job.status === 'failed') {
     return text(withCodeWarnings(`Export ${name} failed: ${job.errorMessage ?? 'unknown error'}.`, job.warnings), true)
@@ -3823,6 +3840,17 @@ export function exportJobResult(job: Omit<ExportJob, 'appUrl' | 'shortId'> & { a
       job.warnings,
     ),
   )
+}
+
+/**
+ * An export that started and is still running when this call ended, whatever ended it: its id and how to wait. When a status
+ * read failed (`interrupted`) it says so, and that this export is the one to follow: on 2026-12-22 that answer lost the id,
+ * and the retry rendered the film twice.
+ */
+export function exportPendingResult(job: { outputId: string; shortId?: string | null; appUrl?: string | null }, interrupted: boolean): CallToolResult {
+  const running = exportJobResult({ exportId: job.outputId, shortId: job.shortId, appUrl: job.appUrl, status: 'rendering' })
+  if (!interrupted) return running
+  return text(`${(running.content[0] as { text: string }).text}\nIts progress could not be read just now, and the export keeps running. Follow this one: calling export again would make a second file.`)
 }
 
 /** A project's live link after share, in the SDK's one wording. */

@@ -34,7 +34,7 @@ import {
 } from '@contenthero/sdk'
 
 /** How a command asks for the cloud after the user's computer did not do the work: its own flag. */
-export const CLI_CLOUD_AGAIN = 'run again with --placement cloud'
+export const CLI_CLOUD_AGAIN = 'run again with --max-credits, the most credits they agree to'
 
 export const EXIT = {
   OK: 0,
@@ -92,9 +92,9 @@ export function exitCodeForError(err: unknown): number {
 }
 
 /** A refusal because no computer could take the render: its reason code and the cloud's quote, or null for any other error. */
-function deviceBlockedOf(err: unknown): { reason?: string; retryWith?: { placement: 'cloud' }; cloud?: { credits: number; estimatedSeconds: number } } | null {
+function deviceBlockedOf(err: unknown): { reason?: string; retryWith?: { maxCredits?: number }; cloud?: { credits: number; estimatedSeconds: number } } | null {
   if (!(err instanceof ContentHeroError) || err.status !== 409) return null
-  const body = err.body as { code?: string; reason?: string; retryWith?: { placement: 'cloud' }; cloud?: { credits: number; estimatedSeconds: number } } | null
+  const body = err.body as { code?: string; reason?: string; retryWith?: { maxCredits?: number }; cloud?: { credits: number; estimatedSeconds: number } } | null
   return body?.code === 'DEVICE_BLOCKED' ? { reason: body.reason, retryWith: body.retryWith, cloud: body.retryWith ? body.cloud : undefined } : null
 }
 

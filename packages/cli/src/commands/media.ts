@@ -3,7 +3,7 @@
  *   media list [--source --collection --query --orientation --type --origin --status --limit --cursor --small-copies]   media you can place; stock with --source stock
  *   media search <query> [--kinds --limit --cursor --small-copies]         semantic search of the editable library
  *   media get <id>                                          one item, with its outputs
- *   media update <id> [--name --description]                rename a stored file or describe it
+ *   media update <id> [--name --description --tags]         rename, describe or tag a media item
  *   media zoom <idOrUrl> <x,y,width,height>                 a region of an image, cut from the original at its own detail
  *
  * Spans creations, reference sheets, and looks; filter with --origin. Every item is named by its media id: the short
@@ -71,7 +71,8 @@ export function registerMedia(program: Command): void {
       .option('--type <types>', `filter by media type (comma-separated): ${MEDIA_LIST_TYPES.join(', ')}`, toList)
       .option('--origin <origin>', `creations only: filter by what the generation is: ${ORIGINS.join(', ')}`)
       .option('--favorite', 'only favorited files')
-      .option('--archived', 'only archived files'),
+      .option('--archived', 'only archived files')
+      .option('--tags <names>', 'only files carrying any of these tags (comma-separated names, from tag list)', toList),
   ), LIST_SORTS.media)
     .option('--small-copies', 'give each image its small copy, where the library keeps one: for drawing images small, never for downloading, delivering or showing large')
     .action(async (opts: Record<string, unknown>, command: Command) => {
@@ -116,6 +117,7 @@ export function registerMedia(program: Command): void {
         order: opts.order as SortOrder | undefined,
         favorited: opts.favorite ? true : undefined,
         archived: opts.archived ? true : undefined,
+        tags: opts.tags as string[] | undefined,
         limit: opts.limit as number | undefined,
         cursor: opts.cursor as string | undefined,
         folder: opts.folder as string | undefined,
@@ -176,7 +178,8 @@ export function registerMedia(program: Command): void {
       .command('search')
       .description('Semantically search your library (creations, uploads, stock, brand) by describing the content')
       .argument('<query>', 'natural-language description of the media to find')
-      .option('--kinds <kinds>', `restrict to media kinds (comma-separated): ${SEARCH_KINDS.join(', ')}`, toList),
+      .option('--kinds <kinds>', `restrict to media kinds (comma-separated): ${SEARCH_KINDS.join(', ')}`, toList)
+      .option('--tags <names>', 'only media carrying any of these tags (comma-separated names, from tag list)', toList),
   )
     .option('--small-copies', 'give each image its small copy, where the library keeps one: for drawing images small, never for downloading, delivering or showing large')
     .action(async (query: string, opts: Record<string, unknown>, command: Command) => {
@@ -191,6 +194,7 @@ export function registerMedia(program: Command): void {
       const { client, ctx } = makeClient(command)
       const page = await client.searchMedia(query, {
         kinds: kinds as MediaKind[] | undefined,
+        tags: opts.tags as string[] | undefined,
         limit: opts.limit as number | undefined,
         cursor: opts.cursor as string | undefined,
         smallCopies: opts.smallCopies ? true : undefined,
@@ -217,21 +221,23 @@ export function registerMedia(program: Command): void {
 
   media
     .command('update')
-    .description('Rename a stored file or give it a description. Pass --name, --description or both; an empty --description clears it. Only library files can be changed, never a generated output or a stock item')
+    .description("Rename, describe or tag a media item. --name and --description change a stored file (an empty --description clears it), never a generated output or a stock item; --tags sets any item's whole set of tags (empty removes them all)")
     .argument('<id>', 'media id, as `media list` prints it')
     .option('--name <name>', 'the new name for the file')
     .option('--description <text>', 'a description of the file')
+    .option('--tags <names>', "the item's whole set of tags (comma-separated names, from tag list); an empty value removes them all", toList)
     .action(async (id: string, opts: Record<string, unknown>, command: Command) => {
-      if (opts.name === undefined && opts.description === undefined) {
-        throw new CliError('Pass --name, --description or both.', EXIT.USAGE)
+      if (opts.name === undefined && opts.description === undefined && opts.tags === undefined) {
+        throw new CliError('Pass --name, --description or --tags.', EXIT.USAGE)
       }
       const { client, ctx } = makeClient(command)
       const item = await client.updateMedia(id, {
         name: opts.name as string | undefined,
         description: opts.description as string | undefined,
+        tags: opts.tags as string[] | undefined,
       })
       emit(item, ctx, (m: MediaItem) =>
-        keyValues([['Id', m.mediaId], ['Name', m.name ?? ''], ['Description', m.description ?? '']]),
+        keyValues([['Id', m.mediaId], ['Name', m.name ?? ''], ['Description', m.description ?? ''], ['Tags', m.tags.join(', ')]]),
       )
     })
 

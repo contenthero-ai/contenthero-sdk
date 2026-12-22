@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `exportProjectAndWait` and `exportAppItemAndWait`: when reading the export's status fails, they throw `GenerationInterruptedError` with the export's id (`pendingJob(err)`), so a running export is followed and not started twice.
+- `ProjectExport` carries `location`, `savedPath` and `computer` for an export saved on your computer. `listExports` now lists those.
+
+## 0.4.65
+
+- `ViewInput.maxCredits`: a cloud render is drawn only with the credits the person agreed to.
+- `list` of a computer's files: the description of `path` now says the app's question has two answers, Allow (the folder stays allowed until the person removes it) and Don't Allow. The "allow once" answer is gone.
+
 ## 0.4.64
 
 - `targetsOf`: a tool that takes one id or a list takes exactly one of the two.

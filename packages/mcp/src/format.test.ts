@@ -638,6 +638,20 @@ test('a poll reports and never displays', () => {
   assert.equal((res as { structuredContent?: unknown }).structuredContent, undefined)
 })
 
+/** 2026-12-21 rDLZhTfA: an export saved on the user's computer said "Download: null". It says where it was saved, and on which computer. */
+test('an export saved on a computer says where and on which computer, never a null link', () => {
+  const saved = exportJobResult({ exportId: 'exp-1', status: 'completed', outputUrl: null, location: 'computer', savedPath: '/Volumes/Media/QA/Film (3).mp4', computer: 'Studio Mac' })
+  const prose = (saved.content[0] as { text: string }).text
+  assert.match(prose, /Saved on the computer "Studio Mac" at \/Volumes\/Media\/QA\/Film \(3\)\.mp4\./)
+  assert.doesNotMatch(prose, /null|Download:/)
+  const unnamed = (exportJobResult({ exportId: 'exp-1', status: 'completed', outputUrl: null, location: 'computer', savedPath: '/tmp/a.mp4' }).content[0] as { text: string }).text
+  assert.match(unnamed, /Saved on the user's computer at \/tmp\/a\.mp4\./)
+  const linkless = (exportJobResult({ exportId: 'exp-1', status: 'completed', outputUrl: null }).content[0] as { text: string }).text
+  assert.doesNotMatch(linkless, /null/)
+  const uploaded = (exportJobResult({ exportId: 'exp-1', status: 'completed', outputUrl: 'https://x/e.mp4' }).content[0] as { text: string }).text
+  assert.match(uploaded, /Download: https:\/\/x\/e\.mp4/)
+})
+
 /** An unfinished export reports the server's one progress number and the stage it was reached in, as the app shows them. */
 test('an unfinished export reports its overall progress and its stage', () => {
   const res = exportJobResult({ exportId: 'exp-1', status: 'transferring', progress: 0.874, stage: 'leveling' })
@@ -1008,13 +1022,13 @@ test('a canceled export is reported as ended, never as still working', () => {
 
 /** A call the user's computer refused reads in the words every surface shares, with the cost and the call that asks for the cloud. */
 test('a refusal of the computer names the cloud cost and how to ask for it', () => {
-  const result = errorResult(new ContentHeroError('This computer is offline, so the view cannot start on it.', { status: 409, body: { code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } } }))
+  const result = errorResult(new ContentHeroError('This computer is offline, so the view cannot start on it.', { status: 409, body: { code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { maxCredits: 12 }, cloud: { credits: 12, estimatedSeconds: 40 } } }))
   assert.equal(result.isError, true)
   assert.equal(
     (result.content[0] as { text: string }).text,
-    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then call again with placement cloud.',
+    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then call again with maxCredits, the most credits they agree to.',
   )
-  assert.deepEqual(result.structuredContent, { error: 'This computer is offline, so the view cannot start on it.', code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } })
+  assert.deepEqual(result.structuredContent, { error: 'This computer is offline, so the view cannot start on it.', code: 'DEVICE_BLOCKED', reason: 'device_offline', retryWith: { maxCredits: 12 }, cloud: { credits: 12, estimatedSeconds: 40 } })
 })
 
 /** A view whose file is only on that computer offers no cloud: the server sends no `retryWith`, and the line asks for nothing. */

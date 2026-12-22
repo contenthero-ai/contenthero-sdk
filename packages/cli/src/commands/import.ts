@@ -196,7 +196,15 @@ export function registerImport(program: Command): void {
           emit(started, ctx, localImportStartedHuman)
           return
         }
-        const [status] = await client.waitForStatus([{ id: started.jobId, kind: 'add' }], { timeoutMs })
+        let status
+        try {
+          ;[status] = await client.waitForStatus([{ id: started.jobId, kind: 'add' }], { timeoutMs })
+        } catch {
+          // Started already, and only the wait failed: hand back the job and exit TIMEOUT, as for a url below.
+          emit(started, ctx, localImportStartedHuman)
+          process.exitCode = EXIT.TIMEOUT
+          return
+        }
         emit(status!, ctx, statusHuman)
         if (status!.state === 'failed' || status!.state === 'unanswered') process.exitCode = EXIT.GENERAL
         else if (status!.state !== 'settled') process.exitCode = EXIT.TIMEOUT

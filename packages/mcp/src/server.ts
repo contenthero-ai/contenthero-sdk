@@ -49,7 +49,8 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { RESOURCE_MIME_TYPE, RESOURCE_URI_META_KEY } from '@modelcontextprotocol/ext-apps'
 import {
   ContentHero,
-  GenerationTimeoutError,
+  ContentHeroError,
+  GenerationInterruptedError,
   pendingJob,
   getMediumModel,
   planMediumCall,
@@ -207,6 +208,7 @@ import {
   exportJobResult,
   projectShareResult,
   exportListResult,
+  exportPendingResult,
   mediaShareResult,
   completedExportResult,
   exportFormatsResult,
@@ -2100,7 +2102,10 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           if (args.getCost) return localImportCostResult(await client.estimateLocalImport(input))
           // The user's computer does the adding; wait for it within this call, then answer with where it is.
           const { jobId } = await client.startLocalImport(input)
-          const [status] = await client.waitForStatus([{ id: jobId, kind: 'add' }], { timeoutMs: jobWait.waitMs, pollIntervalMs: jobWait.pollMs })
+          const [status] = await client
+            .waitForStatus([{ id: jobId, kind: 'add' }], { timeoutMs: jobWait.waitMs, pollIntervalMs: jobWait.pollMs })
+            // Started already: a wait that fails whole (no network, the rate limit) still answers with the job.
+            .catch((err: unknown) => [{ kind: null, id: jobId, state: 'unanswered' as const, reason: err instanceof Error ? err.message : String(err), httpStatus: (err instanceof ContentHeroError ? err.status : undefined) ?? 503, appUrl: null, progress: null, detail: null }])
           return localImportResult(status!)
         }
 
@@ -2113,7 +2118,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           ),
         )
       } catch (err) {
-        if (err instanceof GenerationTimeoutError) return importPendingResult(err)
+        const pending = pendingJob(err)
+        if (pending) return importPendingResult(pending)
         return errorResult(err)
       }
     },
@@ -3032,6 +3038,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
           detector: args.detector,
           track: args.track,
           placement: args.placement as NonNullable<Parameters<typeof client.view>[0]>['placement'],
+          maxCredits: args.maxCredits as number | undefined,
           limit: args.limit,
           cursor: args.cursor,
         })
@@ -3107,9 +3114,9 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         // reads by exportId alone, so a later read legitimately reports rather than displays.
         return withCharge(completedExportResult(job, project.format ?? 'mp4'), job.charge)
       } catch (err) {
-        if (err instanceof GenerationTimeoutError) {
-          return exportJobResult({ exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' })
-        }
+        // A started export is running, and may be paid for: whatever ended the wait, the answer is its id, never a retry.
+        const pending = pendingJob(err)
+        if (pending) return exportPendingResult(pending, err instanceof GenerationInterruptedError)
         return errorResult(err)
       }
     },

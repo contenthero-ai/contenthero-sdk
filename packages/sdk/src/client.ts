@@ -471,16 +471,7 @@ export class ContentHero {
    * `GenerationFailedError` is terminal and passes through untouched.
    */
   async #waitAfterSubmit(submitted: { outputId: string } & SubmittedJob, options: WaitOptions): Promise<Generation> {
-    const { outputId } = submitted
-    const job: SubmittedJob = { shortId: submitted.shortId, appUrl: submitted.appUrl }
-    try {
-      return await this.waitForGeneration(outputId, options)
-    } catch (err) {
-      if (err instanceof GenerationFailedError) throw err
-      // Still running: the error names the job as the start did, so the caller waits on what it was given.
-      if (err instanceof GenerationTimeoutError) throw new GenerationTimeoutError(outputId, err.message, err.lastStatus, { shortId: job.shortId ?? err.shortId, appUrl: job.appUrl ?? err.appUrl })
-      throw new GenerationInterruptedError(outputId, err, undefined, job)
-    }
+    return followSubmitted('generation', submitted.outputId, submitted, () => this.waitForGeneration(submitted.outputId, options))
   }
 
   /**
@@ -1059,6 +1050,7 @@ export class ContentHero {
     if (options.origin) q.set('origin', options.origin)
     if (options.favorited) q.set('favorited', 'true')
     if (options.archived) q.set('archived', 'true')
+    if (options.tags && options.tags.length > 0) q.set('tags', options.tags.join(','))
     if (options.folder) q.set('folder', options.folder)
     if (options.path) q.set('path', options.path)
     if (options.computer) q.set('computer', options.computer)
@@ -1094,12 +1086,13 @@ export class ContentHero {
   /**
    * Semantically search the account's editable media library (creations, uploads, licensed stock, brand assets)
    * by describing the content in natural language. Returns matching assets ranked by relevance, each with a
-   * description, tags, and, for videos, the timestamps of the scenes that matched, so a precise moment can be
+   * description, keywords, the account's tags, and, for videos, the timestamps of the scenes that matched, so a precise moment can be
    * located. Searches only the account's own usable library, never inspiration, published posts, or knowledge.
    */
   async searchMedia(query: string, options: SearchMediaOptions = {}): Promise<SearchMediaPage> {
     const q = new URLSearchParams({ query })
     if (options.kinds && options.kinds.length > 0) q.set('kinds', options.kinds.join(','))
+    if (options.tags && options.tags.length > 0) q.set('tags', options.tags.join(','))
     setPage(q, options)
     if (options.smallCopies) q.set('smallCopies', 'true')
     return this.request<SearchMediaPage>('GET', `/api/v1/media/search?${q.toString()}`)
@@ -2321,6 +2314,7 @@ export class ContentHero {
     if (input.frames?.length) params.set('frames', input.frames.join(','))
     if (typeof input.perSecond === 'number') params.set('perSecond', String(input.perSecond))
     if (input.placement) params.set('placement', input.placement)
+    if (typeof input.maxCredits === 'number') params.set('maxCredits', String(input.maxCredits))
     if (input.layout) params.set('layout', input.layout)
     if (input.sound) params.set('sound', 'true')
     if (input.video) params.set('video', 'true')
@@ -2540,7 +2534,7 @@ export class ContentHero {
   }
 
   /**
-   * A project's exports, newest first, a page at a time: every finished one with its file and share page, and the ones
+   * A project's exports, newest first, a page at a time: every finished one with its file and share page (or where it was saved on the user's computer), and the ones
    * still running, each with its `status` (wait for one with `getStatus`, kind `'export'`). A failed export is not
    * listed. Requires `editor:read`.
    */
@@ -2608,7 +2602,8 @@ export class ContentHero {
   /**
    * Start an export and poll until it completes. Resolves with the completed job (outputUrl set), throws
    * `GenerationFailedError` on failure, or `GenerationTimeoutError` if it does not finish within `timeoutMs`
-   * (the server job may still complete; wait for it with getStatus, kind 'export').
+   * (the server job may still complete; wait for it with getStatus, kind 'export'). A status read that fails throws
+   * `GenerationInterruptedError` with the export's id: the export is running, so follow it rather than exporting again.
    */
   async exportProjectAndWait(
     projectId: string,
@@ -2620,13 +2615,7 @@ export class ContentHero {
       if (job.status === 'failed') throw new GenerationFailedError(job.exportId, job.errorMessage ?? 'Export failed')
       return job
     }
-    try {
-      return await this.waitForExport(job.exportId, options)
-    } catch (err) {
-      // Still running: the error names the export as the start did, so the caller waits on its short id.
-      if (err instanceof GenerationTimeoutError) throw exportTimeout(job.exportId, job)
-      throw err
-    }
+    return followSubmitted('export', job.exportId, job, () => this.waitForExport(job.exportId, options))
   }
 
   /** `exportAppItem`, then wait for the pictures, resolved like `exportProjectAndWait`. */
@@ -2636,12 +2625,7 @@ export class ContentHero {
       if (job.status === 'failed') throw new GenerationFailedError(job.exportId, job.errorMessage ?? 'Export failed')
       return job
     }
-    try {
-      return await this.waitForExport(job.exportId, options)
-    } catch (err) {
-      if (err instanceof GenerationTimeoutError) throw exportTimeout(job.exportId, job)
-      throw err
-    }
+    return followSubmitted('export', job.exportId, job, () => this.waitForExport(job.exportId, options))
   }
 
   /**
@@ -2947,6 +2931,29 @@ class StatusDeadline extends Error {
   ) {
     super(`Timed out waiting for ${id}`)
     this.name = 'StatusDeadline'
+  }
+}
+
+/**
+ * Wait for a job that was ALREADY started, so that whatever ends the wait still names the job. Every start-then-wait in this
+ * client goes through here: a started job runs and may be paid for, and a caller that loses its id starts it again. A job
+ * that failed is over and its error passes through; a wait that ran out, and a read that failed, carry the job's id, short
+ * id and link as the start gave them.
+ */
+async function followSubmitted<T>(noun: 'generation' | 'export', id: string, submitted: SubmittedJob, wait: () => Promise<T>): Promise<T> {
+  try {
+    return await wait()
+  } catch (err) {
+    if (err instanceof GenerationFailedError) throw err
+    if (err instanceof GenerationTimeoutError) {
+      const job: SubmittedJob = { shortId: submitted.shortId ?? err.shortId, appUrl: submitted.appUrl ?? err.appUrl }
+      throw noun === 'export' ? exportTimeout(id, job) : new GenerationTimeoutError(id, err.message, err.lastStatus, job)
+    }
+    const job: SubmittedJob = { shortId: submitted.shortId, appUrl: submitted.appUrl }
+    const message = noun === 'export'
+      ? `Export ${job.shortId ?? id} started, but reading its status failed: ${err instanceof Error ? err.message : String(err)} It is still running: follow it with getStatus, kind 'export'.`
+      : undefined
+    throw new GenerationInterruptedError(id, err, message, job)
   }
 }
 

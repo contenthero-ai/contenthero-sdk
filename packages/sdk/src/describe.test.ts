@@ -42,14 +42,14 @@ test('a failed render, and the frames of a range that did not render, are said i
  * Break-verified: treating `device_blocked` as any other code (the "render_failed"-style line) turns the first red.
  */
 test('a render the computer stopped is a choice to put to the user, with the cloud cost and how to ask for it', () => {
-  const error = { code: 'device_blocked', message: 'The view on this computer did not finish.', reason: 'device_failed', retryWith: { placement: 'cloud' }, cloud: { credits: 12, estimatedSeconds: 40 } }
+  const error = { code: 'device_blocked', message: 'The view on this computer did not finish.', reason: 'device_failed', retryWith: { maxCredits: 12 },cloud: { credits: 12, estimatedSeconds: 40 } }
   assert.equal(
     describeRenderFailure({ error }),
-    'The view on this computer did not finish. Nothing more was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then call again with placement cloud.',
+    'The view on this computer did not finish. Nothing more was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then call again with maxCredits, the most credits they agree to.',
   )
   assert.equal(
-    describeRenderFailure({ missingFrames: [30, 60], error }, 'run again with --placement cloud'),
-    '2 frames were not drawn (frames 30, 60). The view on this computer did not finish. Nothing more was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then run again with --placement cloud.',
+    describeRenderFailure({ missingFrames: [30, 60], error }, 'run again with --max-credits, the most credits they agree to'),
+    '2 frames were not drawn (frames 30, 60). The view on this computer did not finish. Nothing more was rendered and nothing was spent. In the cloud it would cost 12 credits and take about 40 s. Ask the user, then run again with --max-credits, the most credits they agree to.',
   )
 })
 
@@ -62,8 +62,8 @@ test('a render the cloud cannot do instead offers no cloud', () => {
 
 test('a call refused at once reads in the same words, without a cost it could not tell', () => {
   assert.equal(
-    describeDeviceBlocked({ message: 'This computer is offline, so the view cannot start on it.', partway: false, retryWith: { placement: 'cloud' } }),
-    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. Ask the user, then call again with placement cloud.',
+    describeDeviceBlocked({ message: 'This computer is offline, so the view cannot start on it.', partway: false, retryWith: { maxCredits: 12 } }),
+    'This computer is offline, so the view cannot start on it. Nothing was rendered and nothing was spent. Ask the user, then call again with maxCredits, the most credits they agree to.',
   )
 })
 

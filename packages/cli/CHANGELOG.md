@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `export`, `app export` and `import --local-path`: when a status read fails after the job started, the job's id is printed, and the exit code says it is still running.
+- `export list` lists exports saved on your computer, with the path, and `export get` prints that path.
+
+## 0.3.56
+
+- `media update --tags` sets an item's tags, and `media list` and `media search` take `--tags` to filter by them.
+- `view` takes `--max-credits`: a cloud render is drawn only with the credits you agreed to, and every render answer states the credits spent.
+- `export` of a video or sound file rendered on your computer saves it there and uploads nothing. `--link` uploads it for a download URL, and `--save-to <folder>` names the folder.
+
 ## 0.3.55
 
 - `export` takes `--slides <id,id>` on a canvas project: only those slides are exported.

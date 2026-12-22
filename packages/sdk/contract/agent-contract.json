@@ -2961,7 +2961,7 @@
             "type": "string"
           },
           "path": {
-            "description": "Computer only. A folder on the user's computer, named by its path (home may be ~). Naming one the user has not allowed makes the app ask them (allow once, always, or decline), and the read waits; an allowed folder can be browsed further by its refs. There is no search across the disk: name the folder. Never with folder.",
+            "description": "Computer only. A folder on the user's computer, named by its path (home may be ~). Naming one the user has not allowed makes the app ask them (Allow, which keeps the folder until they remove it, or Don't Allow), and the read waits; an allowed folder can be browsed further by its refs. There is no search across the disk: name the folder. Never with folder.",
             "minLength": 1,
             "type": "string"
           },
@@ -2995,6 +2995,13 @@
               "computer"
             ],
             "type": "string"
+          },
+          "tags": {
+            "description": "Only files carrying any of these tags, by name (from list_tags). Not for stock or computer.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -3230,6 +3237,13 @@
           "smallCopies": {
             "description": "Link each image's small copy (where kept) instead of the file, for drawing many small images. Never for downloading, delivering or showing large.",
             "type": "boolean"
+          },
+          "tags": {
+            "description": "Only media carrying any of these tags, by name (from list_tags).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -3666,7 +3680,7 @@
                 "type": "array"
               },
               "tags": {
-                "description": "Require all of these tags.",
+                "description": "Require all of these machine keywords (search_media's `keywords`, not the account's tags).",
                 "items": {
                   "type": "string"
                 },
@@ -3975,7 +3989,7 @@
                 "type": "array"
               },
               "tags": {
-                "description": "Require all of these tags.",
+                "description": "Require all of these machine keywords (search_media's `keywords`, not the account's tags).",
                 "items": {
                   "type": "string"
                 },
@@ -4080,7 +4094,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Rename a stored file or describe it. Pass name, description or both (neither is refused). Only library files can be changed, not a generated output or a stock item. An empty description clears it. Returns the file as get_media reads it. Requires the library:write scope."
+        "mcp": "Rename, describe or tag a media item. Pass name, description, tags or several (none is refused). Name and description change only stored files, not a generated output or a stock item; an empty description clears it. Tags work on any media item: the list given replaces the item's tags. Returns the file as get_media reads it. Requires the library:write scope."
       },
       "effect": "update",
       "group": "media",
@@ -4098,6 +4112,13 @@
           "name": {
             "description": "The new name.",
             "type": "string"
+          },
+          "tags": {
+            "description": "The item's whole set of tags, by name; an empty list removes them all. Every name must already exist (create_tag).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -6725,7 +6746,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List the account's tags. A tag is a lowercase name; set a post's tags with `tags` on create_card / update_card."
+        "mcp": "List the account's tags. A tag is a lowercase name, shared by posts and media: set a post's tags with `tags` on create_card / update_card, a media item's with `tags` on update_media."
       },
       "effect": "read",
       "group": "planner",
@@ -6757,7 +6778,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Create a tag (the name is lowercased); apply it with `tags` on create_card / update_card. Requires the planner:write scope."
+        "mcp": "Create a tag (the name is lowercased); apply it with `tags` on create_card / update_card / update_media. Requires the planner:write scope."
       },
       "effect": "create",
       "group": "planner",
@@ -6788,7 +6809,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Rename a tag; its assignments are kept. To detach it from one post, set that post's `tags` without it via update_card. Requires the planner:write scope."
+        "mcp": "Rename a tag; its assignments are kept. To detach it from one post or media item, set that item's `tags` without it (update_card, update_media). Requires the planner:write scope."
       },
       "effect": "update",
       "group": "planner",
@@ -6824,7 +6845,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "DESTROY a tag, removing it from every post it was on. To detach it from one post only, set that post's `tags` without it via update_card. Requires the planner:write scope."
+        "mcp": "DESTROY a tag, removing it from every post and media item it was on. To detach it from one only, set that item's `tags` without it (update_card, update_media). Requires the planner:write scope."
       },
       "effect": "destructive",
       "group": "planner",
@@ -8537,7 +8558,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Export (render) a project's saved composition to a file the user KEEPS, a permanent deliverable counting against their storage. To preview or verify while editing, do NOT export; use view with render (stored nowhere). Read get_schema kind 'export' (formats and their options) before choosing. mp4: editor and canvas (may take a while). png/jpg: both; a canvas gives one image per slide (several come as a zip), an editor project one composited timeline frame. A canvas exports every visible slide, or the ones slides names. Canvas also: pdf, pptx. Editor also: sound (mp3, aac, wav), subtitles (srt, vtt), transcript (txt, docx, rtf, md, html). A cloud export spends credits (see placement; getCost reads both costs first). Returns the download URL if it finishes in time, else an exportId: wait with get_status (kind export), then get_export. Requires the editor:write scope."
+        "mcp": "Export (render) a project's saved composition to a file the user KEEPS, a permanent deliverable counting against their storage. To preview or verify while editing, do NOT export; use view with render (stored nowhere). Read get_schema kind 'export' (formats and their options) before choosing. mp4: editor and canvas (may take a while). png/jpg: both; a canvas gives one image per slide (several come as a zip), an editor project one composited timeline frame. A canvas exports every visible slide, or the ones slides names. Canvas also: pdf, pptx. Editor also: sound (mp3, aac, wav), subtitles (srt, vtt), transcript (txt, docx, rtf, md, html). A cloud export spends credits (see placement; getCost reads both costs first). A video or sound file rendered on the user's computer stays there unless a link is asked for. Returns the saved path when it is saved there, else the download URL if it finishes in time, else an exportId: wait with get_status (kind export), then get_export. Requires the editor:write scope."
       },
       "effect": "create",
       "group": "editor",
@@ -8592,6 +8613,10 @@
             "description": "With app: the item to export. Either its short id or its UUID.",
             "type": "string",
             "x-staffOnly": true
+          },
+          "link": {
+            "description": "Video and sound rendered on the user's computer only. By default the file is saved on that computer, nothing is uploaded and the answer gives the saved path. True stores it in their library and answers a download URL: for a file that has to be shared, posted or read from elsewhere.",
+            "type": "boolean"
           },
           "loudness": {
             "anyOf": [
@@ -8666,6 +8691,12 @@
               "2k",
               "4k"
             ],
+            "type": "string"
+          },
+          "saveTo": {
+            "description": "A folder on the user's computer to save the file in, not with 'link'. Without it the folder they last saved an export to on that computer, else their Downloads folder. A folder the user has not approved makes their app ask them once.",
+            "maxLength": 4096,
+            "minLength": 1,
             "type": "string"
           },
           "showSpeakers": {
@@ -8772,7 +8803,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List a project's exports, newest first: finished ones with download and share page, running ones with status (wait with get_status, kind export). Failed exports are not listed. Requires the editor:read scope."
+        "mcp": "List a project's exports, newest first: finished ones with download and share page (or the path, when saved on the user's computer), running ones with status (wait with get_status, kind export). Failed exports are not listed. Requires the editor:read scope."
       },
       "effect": "read",
       "group": "editor",
@@ -11489,8 +11520,8 @@
         "readOnlyHint": true
       },
       "description": {
-        "inApp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app: the active surface, the focused element, the playhead and the selection, from the most recently active session, with the live participants. capture adds a picture of the user's screen as shown now, including unsaved and transient state; it takes a moment and briefly interrupts the page. render shows your work as it will play, rendered from the saved project: one composed frame or slide, the one in focus unless frame, slideId or slideIndex names another; for a timeline, frames, a count over a range, or perSecond over a range name several. count spreads that many frames from the first frame of the window to its last; perSecond steps from the first; frames and atSec are exact. Several frames come back one by one when they fit one result and otherwise as contact sheets with each frame labeled under its tile, in pages; nothing caps how many. width is the width of each image returned, the crop's when a region is named; without width a region comes back at native pixels. Each image names the frames it shows, sampled says how many were rendered, and anything the server changed is listed in adjusted with why. A contact sheet is a lossy, downscaled copy of its frames: use it to look, never to measure or to test whether two renders differ, because compression and scaling alter pixels that did not change. A difference found between sheets is not evidence of a difference between frames. trackIds and clipIds render only those tracks and clips, picture and sound, on the timeline's own frame numbers, leaving the project untouched, so the person can keep editing while you review. sound renders a range of the mix as an export mixes it, before an export's delivery leveling, and measures it (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and a link to the audio. Its sound is also analyzed and rendered as one evidence sheet, as a source's window is below, on the sound's own seconds from the start of the range; the measurement stays the loudness to deliver by. video watches a range play with its sound. To see and hear a source rather than your edit, name a clip of the user's with assetId (the id get_project reports in a clip's source) or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it, and window it with fromSec and toSec in its own seconds. A post's image slide, named with contentId and slide, comes back as its image at width, with nothing to download first. A source's frames follow the same rules as your edit's, labeled with their seconds. A source read carries the source alone, and only the parts asked for. sound measures the window as it is, beside any frames; with video you watch it play. With sound, a stored source's window also carries its sound analysis for that window: speech, sound candidates with their measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, and each stem's level; made once per file, and made the first time its sound is read. The window also comes as one evidence sheet: its frames, the spoken words and a spectrogram strip per stem on one time axis, each sound candidate marked by its number. A candidate is measured, never named: judge what it is from its strip and its descriptors. find, where and picture ask a source, or a project's window over fromFrame and toFrame, of its picture analysis and answer in numbers rather than images, so a view with only them returns no frames. A file's picture analysis is made once and shared: a coarse one, one picture per shot, exists from upload, and the full one is made the first time the file is studied; until the full one is ready, the answer says it is coarse and how the full one stands. Every list in their answer comes a page at a time: limit sets how many of each list a page holds, and passing the answer's nextCursor back as cursor reads the next page of all of them. Anything not ready yet (a render's page, a sound analysis, an evidence sheet, a where) says when it started, when it is expected, the exact inputs that read it again (readWith, or the same inputs again when it names none), and why it has not ended when it is blocked or late. Read it again with exactly those inputs. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. When the user is charged credits for what a view made, the answer says how many. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. A video is watched whole, so the longest you can watch is the most video your context holds at once; watch a longer stretch in parts. commentId shows a comment thread from list_comments: its messages with their authors, and the frames its anchor points at with the commented spot drawn on them: a pin for a point, an outline with the pin at its corner for an area, the clips it names highlighted and numbered across a span of time. Name no frames with it; the anchor chooses them. It shows the project as saved now, so the spot may sit on content that has since moved; comment.anchor says what the thread was written against. A render, video or sound draws on the user's own computer by default. A computer that cannot take it returns the call at once with the reason and what the cloud would cost, and nothing is drawn until you name placement cloud, which the user must agree to first.",
-        "mcp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app (from the most recently active session): active surface, focused element, playhead, selection and live participants. Several frames come back one by one when they fit one result, else as contact sheets in pages; nothing caps how many. Each image names its frames, sampled says how many were rendered, and adjusted lists what the server changed and why. A contact sheet is a lossy, downscaled copy: use it to look, never to measure or to test whether two renders differ (a difference between sheets is not evidence of one between frames). Where video cannot be received, as here, video returns frames across the range and the sound measured. To see and hear a source rather than your edit, name a clip of the user's with assetId or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it; a source read carries only the source and the parts asked for. sound on your edit measures the mix before an export's delivery leveling (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and an audio link; that measurement is the loudness to deliver by. With sound, the range, or a stored source's window, also carries a sound analysis (speech, sound candidates with measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, each stem's level), made once per file when its sound is first read, and one evidence sheet: frames, spoken words and a spectrogram strip per stem on one time axis (your edit's in seconds from the range start), each candidate numbered. A candidate is measured, never named: judge what it is from its strip and descriptors. find, where and picture ask a picture analysis of a source, or of a project's fromFrame to toFrame, and answer in numbers, so a view with only them returns no frames. A file's analysis is made once and shared: a coarse one (one picture per shot) exists from upload and the full one is made when first studied; until then the answer says it is coarse and how the full one stands. Anything not ready (a render's page, sound analysis, evidence sheet, where) says when it started and is expected, the exact inputs that read it again (readWith, or the same inputs when it names none), and why if blocked or late: read it again with exactly those. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. Credits charged for a view are stated in its answer. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. Requires the context:read scope."
+        "inApp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app: the active surface, the focused element, the playhead and the selection, from the most recently active session, with the live participants. capture adds a picture of the user's screen as shown now, including unsaved and transient state; it takes a moment and briefly interrupts the page. render shows your work as it will play, rendered from the saved project: one composed frame or slide, the one in focus unless frame, slideId or slideIndex names another; for a timeline, frames, a count over a range, or perSecond over a range name several. count spreads that many frames from the first frame of the window to its last; perSecond steps from the first; frames and atSec are exact. Several frames come back one by one when they fit one result and otherwise as contact sheets with each frame labeled under its tile, in pages; nothing caps how many. width is the width of each image returned, the crop's when a region is named; without width a region comes back at native pixels. Each image names the frames it shows, sampled says how many were rendered, and anything the server changed is listed in adjusted with why. A contact sheet is a lossy, downscaled copy of its frames: use it to look, never to measure or to test whether two renders differ, because compression and scaling alter pixels that did not change. A difference found between sheets is not evidence of a difference between frames. trackIds and clipIds render only those tracks and clips, picture and sound, on the timeline's own frame numbers, leaving the project untouched, so the person can keep editing while you review. sound renders a range of the mix as an export mixes it, before an export's delivery leveling, and measures it (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and a link to the audio. Its sound is also analyzed and rendered as one evidence sheet, as a source's window is below, on the sound's own seconds from the start of the range; the measurement stays the loudness to deliver by. video watches a range play with its sound. To see and hear a source rather than your edit, name a clip of the user's with assetId (the id get_project reports in a clip's source) or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it, and window it with fromSec and toSec in its own seconds. A post's image slide, named with contentId and slide, comes back as its image at width, with nothing to download first. A source's frames follow the same rules as your edit's, labeled with their seconds. A source read carries the source alone, and only the parts asked for. sound measures the window as it is, beside any frames; with video you watch it play. With sound, a stored source's window also carries its sound analysis for that window: speech, sound candidates with their measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, and each stem's level; made once per file, and made the first time its sound is read. The window also comes as one evidence sheet: its frames, the spoken words and a spectrogram strip per stem on one time axis, each sound candidate marked by its number. A candidate is measured, never named: judge what it is from its strip and its descriptors. find, where and picture ask a source, or a project's window over fromFrame and toFrame, of its picture analysis and answer in numbers rather than images, so a view with only them returns no frames. A file's picture analysis is made once and shared: a coarse one, one picture per shot, exists from upload, and the full one is made the first time the file is studied; until the full one is ready, the answer says it is coarse and how the full one stands. Every list in their answer comes a page at a time: limit sets how many of each list a page holds, and passing the answer's nextCursor back as cursor reads the next page of all of them. Anything not ready yet (a render's page, a sound analysis, an evidence sheet, a where) says when it started, when it is expected, the exact inputs that read it again (readWith, or the same inputs again when it names none), and why it has not ended when it is blocked or late. Read it again with exactly those inputs. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. When the user is charged credits for what a view made, the answer says how many; a render says it even when nothing was charged. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. A video is watched whole, so the longest you can watch is the most video your context holds at once; watch a longer stretch in parts. commentId shows a comment thread from list_comments: its messages with their authors, and the frames its anchor points at with the commented spot drawn on them: a pin for a point, an outline with the pin at its corner for an area, the clips it names highlighted and numbered across a span of time. Name no frames with it; the anchor chooses them. It shows the project as saved now, so the spot may sit on content that has since moved; comment.anchor says what the thread was written against. A render, video or sound draws on the user's own computer by default. A computer that cannot take it returns the call at once with the reason and what the cloud would cost, and nothing is drawn in the cloud until you pass maxCredits, which the user must agree to first.",
+        "mcp": "See what the user is looking at, and see or hear your own work or a source. A view returns only what it names: your render, a source, or the user's screen; add live to a render to also get what the user is looking at. With nothing to render and no source, it returns the live context of the open app (from the most recently active session): active surface, focused element, playhead, selection and live participants. Several frames come back one by one when they fit one result, else as contact sheets in pages; nothing caps how many. Each image names its frames, sampled says how many were rendered, and adjusted lists what the server changed and why. A contact sheet is a lossy, downscaled copy: use it to look, never to measure or to test whether two renders differ (a difference between sheets is not evidence of one between frames). Where video cannot be received, as here, video returns frames across the range and the sound measured. To see and hear a source rather than your edit, name a clip of the user's with assetId or mediaUrl, or a tracked post's video with contentId (and slide for a carousel) once analyze_content kind video has downloaded it; a source read carries only the source and the parts asked for. sound on your edit measures the mix before an export's delivery leveling (integrated loudness, true peak, loudness range, sample peak, where sounds start, stereo width, band balance), with a waveform and spectrogram picture and an audio link; that measurement is the loudness to deliver by. With sound, the range, or a stored source's window, also carries a sound analysis (speech, sound candidates with measured descriptors, levels against the voice, offset from the beat and repetition pattern, music and beats, loudness, each stem's level), made once per file when its sound is first read, and one evidence sheet: frames, spoken words and a spectrogram strip per stem on one time axis (your edit's in seconds from the range start), each candidate numbered. A candidate is measured, never named: judge what it is from its strip and descriptors. find, where and picture ask a picture analysis of a source, or of a project's fromFrame to toFrame, and answer in numbers, so a view with only them returns no frames. A file's analysis is made once and shared: a coarse one (one picture per shot) exists from upload and the full one is made when first studied; until then the answer says it is coarse and how the full one stands. Anything not ready (a render's page, sound analysis, evidence sheet, where) says when it started and is expected, the exact inputs that read it again (readWith, or the same inputs when it names none), and why if blocked or late: read it again with exactly those. A render that is not ready answers with a renderId: read it again with that id instead of rendering again. When rendering is busy the answer says how many seconds to wait before asking again. Credits charged for a view are stated in its answer, and a render states them even when nothing was charged. A render draws on the user's own computer, free; a cloud render costs credits and needs maxCredits, which the user must agree to first. Renders are ephemeral and need no live tab, only a projectId when no one is viewing. Check your work here, never with export, which makes a file the user keeps. Requires the context:read scope."
       },
       "effect": "read",
       "group": "account",
@@ -11603,6 +11634,11 @@
             "description": "With render: also what the user is looking at.",
             "type": "boolean"
           },
+          "maxCredits": {
+            "description": "The most credits the user agreed, in this conversation, to spend on a cloud render, for this call or as a standing allowance. Pass it only with their agreement: without it nothing is drawn in the cloud, and the cloud needs it even when it would be free. A quote above it is refused. With it and no placement, the computer draws when it can, else the cloud. A render the computer draws spends nothing. Ignored when nothing renders.",
+            "minimum": 0,
+            "type": "number"
+          },
           "mediaUrl": {
             "description": "A user's clip by media URL. Or assetId or contentId.",
             "type": "string"
@@ -11623,7 +11659,7 @@
             "type": "boolean"
           },
           "placement": {
-            "description": "Where a render, video or sound runs. 'device' (default): the user's computer, free. If it cannot take or finish the work, or part needs the cloud, nothing runs in the cloud: a device_blocked error gives the reason, files and parts, keeps drawn pages and, only if the cloud can draw them, the placement to call with and its cost. 'cloud' spends credits and records your call as the user's approval: name it only after they agree. Ignored when nothing renders.",
+            "description": "Where a render, video or sound runs. 'device' (default without maxCredits): the user's computer, free, never falling to the cloud. If it cannot take or finish the work, or part needs the cloud, a device_blocked error gives the reason, files and parts, keeps drawn pages and, only if the cloud can draw them, the maxCredits to call with and its cost. 'cloud': the cloud draws it, which needs maxCredits. Ignored when nothing renders.",
             "enum": [
               "device",
               "cloud"
@@ -11880,7 +11916,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "c280d8f625977ba36c6aa48217b3321ff4952d0c2183a69df49142c8511eee9e",
+  "version": "489fe6be9440454d36a86b7fb967eaf60ef1e66d698cf216889d7ddec740cf8f",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",

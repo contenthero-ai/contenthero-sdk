@@ -77,3 +77,29 @@ test("export get and a waited export print how the export's loudness came out; t
   assert.deepEqual(requests[0]?.body, { loudness: 'off' })
   assert.match(updated, /Delivery loudness: off/)
 })
+
+test('an export saved on a computer prints where it is, in the list and by id', async () => {
+  const saved = { exportId: 'e3', status: 'completed', exportType: 'video', title: 'Cut', createdAt: '2026-12-22', outputUrl: null, shareUrl: null, location: 'computer', savedPath: '/Volumes/D/Cut.mp4', computer: 'Studio' }
+  body = { exports: [saved], nextCursor: null }
+  assert.match(await cli('export', 'list', 'p1'), /\/Volumes\/D\/Cut\.mp4 on Studio/)
+  body = saved
+  assert.match(await cli('export', 'get', 'e3'), /completed: saved at \/Volumes\/D\/Cut\.mp4 on Studio/)
+})
+
+test('a waited export whose status cannot be read prints its id and exits as still running', async () => {
+  const flaky = createServer((req, res) => {
+    req.resume()
+    res.setHeader('content-type', 'application/json')
+    res.statusCode = req.method === 'POST' ? 200 : 503
+    res.end(JSON.stringify(req.method === 'POST' ? { exportId: 'exp-uuid', shortId: 'Exp12345', status: 'rendering' } : { error: 'Temporarily unavailable.' }))
+  })
+  await new Promise<void>((r) => flaky.listen(0, '127.0.0.1', r))
+  try {
+    const url = `http://127.0.0.1:${(flaky.address() as AddressInfo).port}`
+    const failed = await run(process.execPath, ['--import', 'tsx', entry, '--human', '--api-key', 'k', '--base-url', url, 'export', 'p1', '--wait'], { env: { ...process.env, NO_COLOR: '1' } }).then(() => null, (e: { code: number; stdout: string }) => e)
+    assert.equal(failed?.code, 4)
+    assert.match(failed!.stdout, /Exp12345/)
+  } finally {
+    flaky.close()
+  }
+})

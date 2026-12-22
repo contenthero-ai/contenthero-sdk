@@ -2201,6 +2201,8 @@ export interface MediaSummary {
   fileName: string | null
   /** What a person or an agent said this file is, set with `updateMedia`; null when nothing was said, and always null for a generation or a stock item. */
   description: string | null
+  /** The account's tags on the item, by name. */
+  tags: string[]
   /** The file's size in bytes, as the library shows it and the storage meter counts it; listings only. */
   sizeBytes?: number
   /** Duration in seconds for a single-file item (uploads video/audio); null otherwise. */
@@ -2286,6 +2288,8 @@ export interface UpdateMediaInput {
   name?: string
   /** Free text about the file. An empty string clears it. */
   description?: string
+  /** The item's whole set of tags, by name; an empty list removes them all. Any media item can be tagged. */
+  tags?: string[]
 }
 
 /** One requested item for `getMediaBatch`: a raw URL, or a media reference; either a region. */
@@ -2298,6 +2302,8 @@ export type MediaBatchItem = ({ url: string } | { mediaId: string }) & { region?
  */
 export interface ResolvedMediaBatchItem {
   ok: boolean
+  /** The account's tags on the item, by name. */
+  tags: string[]
   /** What a person or an agent said this item is, with update_media. Null when nothing was said; the machine `summary` is separate. */
   description: string | null
   /** Where this item opens in the app. Absent for a url that is not one of the account's media items. */
@@ -2436,6 +2442,8 @@ export interface ListMediaOptions extends PageOptions, SortOptions<MediaSort> {
   favorited?: boolean
   /** When true, only archived files. */
   archived?: boolean
+  /** Only files carrying any of these tags, by name. Not for stock or computer. */
+  tags?: string[]
   /** Computer only: the `ref` of a listed folder, to read what is inside it. With neither `folder` nor `path`, the folders the user shared with agents are listed. */
   folder?: string
   /** Computer only: a folder on the computer by path (`~` is the home folder), read after the app asks its person when nothing they allowed covers it. Never with `folder`. */
@@ -2490,7 +2498,10 @@ export interface SearchMediaResult {
   summary: string | null
   /** What a person wrote about this item with update_media. */
   description?: string | null
+  /** The account's tags on the item, by name. */
   tags: string[]
+  /** The machine's words for the file. */
+  keywords: string[]
   /** Best cosine relevance of this asset to the query (0..1). */
   relevance: number
   /** For videos, the specific scenes that matched, best first (empty for image/audio). */
@@ -2507,6 +2518,8 @@ export interface SearchMediaResult {
 export interface SearchMediaOptions extends PageOptions {
   /** Restrict results to these media kinds. Omit to search all kinds. */
   kinds?: MediaKind[]
+  /** Restrict results to media carrying any of these tags, by name. */
+  tags?: string[]
   /** Give each image its `smallUrl`: the smallest copy the library keeps, for drawing it small. */
   smallCopies?: boolean
 }
@@ -2580,6 +2593,10 @@ export type FolderItem =
       summary: string | null
       /** What a person wrote about this item with update_media. */
       description?: string | null
+      /** The account's tags on the item, by name. */
+      tags: string[]
+      /** The machine's words for the file. */
+      keywords: string[]
       isFavorited: boolean
       relevance?: number
     }
@@ -4920,7 +4937,7 @@ export interface BlockedDetail {
  * finish it: not a failure, and nothing was spent. It carries `reason`; `stalled`, the files the computer could not read
  * and why; `localOnly`, the files whose original is only on that computer, which the cloud cannot draw; `cloudOnly`, the
  * parts of the work only the cloud draws; and when the
- * cloud could draw it, `retryWith` (the placement to call again with, once the user agrees) and `cloud` (what it would
+ * cloud could draw it, `retryWith` (the `maxCredits` to call again with, once the user agrees) and `cloud` (what it would
  * cost there, when it can be told).
  */
 export interface RenderError extends BlockedDetail {
@@ -4928,7 +4945,7 @@ export interface RenderError extends BlockedDetail {
   message: string
   retryAfterSeconds?: number
   reason?: string
-  retryWith?: { placement: 'cloud' }
+  retryWith?: { maxCredits?: number }
   cloud?: { credits: number; estimatedSeconds: number }
 }
 
@@ -5289,8 +5306,10 @@ export interface ViewInput {
   frames?: number[]
   /** How many frames to take per second of the range, or of a source's window, stepping from its first frame. */
   perSecond?: number
-  /** Where a render, video or sound draws: 'device' (the default) is the user's own computer, free; one that cannot take it returns the call at once with the reason and the cloud's cost. 'cloud' spends the user's credits and records your call as their approval: name it only after the user agrees. */
+  /** Where a render, video or sound draws: 'device' (the default without `maxCredits`) is the user's own computer, free; one that cannot take it returns the call at once with the reason and the cloud's cost. 'cloud' draws it in the cloud, which needs `maxCredits`. */
   placement?: 'device' | 'cloud'
+  /** The most credits the user agreed to spend on a cloud render. Without it nothing is drawn in the cloud, even at a quote of 0. */
+  maxCredits?: number
   /**
    * `frames` returns each frame as its own image; `sheets` tiles them into contact sheets, an edit's frames numbered and
    * a source's labeled with its second under each tile. Omit to choose by how many fit one response.
@@ -5569,8 +5588,14 @@ export interface ProjectExport {
   status: string
   exportType: string | null
   title: string | null
-  /** The delivered file; null until the export completes. */
+  /** The delivered file; null until the export completes, and for one saved on the user's computer (`savedPath`). */
   outputUrl: string | null
+  /** For an export saved on the user's computer: nothing was uploaded, so it has no links. */
+  location?: 'computer'
+  /** Where on that computer it was saved. */
+  savedPath?: string
+  /** The name of the computer it was saved on. */
+  computer?: string
   /** The export's poster; for a running export, its project's current cover. */
   thumbnailUrl: string | null
   fileSizeBytes: number | null
@@ -5639,6 +5664,10 @@ export interface StartExportInput {
    * order; a hidden slide is exported only when named. Omitted, every visible slide.
    */
   slides?: string[]
+  /** Video and sound rendered on the user's computer are saved there and not uploaded; true stores the file and answers a download URL. */
+  link?: boolean
+  /** Video and sound rendered on the user's computer: a folder there to save the file in ('default' for the one they last used). */
+  saveTo?: string
   /** Editor still (png/jpg) only: the timeline frame to render. Clamped to the composition length. Defaults 0. */
   frame?: number
   /** Subtitles (srt, vtt) only: the longest a line may be, 20 to 80 characters. Defaults 42. */
@@ -5738,6 +5767,14 @@ export interface ExportJob {
   progress?: number
   /** The stage that progress was reached in, a label beside the number. */
   stage?: string | null
+  /** When a running export is expected to finish (ISO 8601), once that can be said. */
+  estimatedFinishAt?: string
+  /** For an export saved on the user's computer: nothing was uploaded, so it has no links. */
+  location?: 'computer'
+  /** Where on that computer it was saved. */
+  savedPath?: string
+  /** The name of the computer it was saved on. */
+  computer?: string
   /**
    * What the code warned about: the compiler's findings before the render, and what the render itself found. A
    * warning stops nothing; the code drew, though perhaps not as its author meant. Absent when nothing did.

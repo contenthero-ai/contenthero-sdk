@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { ContentHero, ValidationError, GenerationTimeoutError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION, inputReferences, listedInputSchema, type ContractToolName } from '@contenthero/sdk'
+import { ContentHero, ValidationError, GenerationTimeoutError, GenerationInterruptedError, ServiceUnavailableError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION, inputReferences, listedInputSchema, type ContractToolName } from '@contenthero/sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { buildServer, attachmentsFor, registerTools, MEDIA_HOST } from './server.js'
 import { completedResult } from './format.js'
@@ -4285,6 +4285,32 @@ test('import of a localPath asks the computer, waits within the call, and names 
   assert.match(res.content[0].text, /added 2, could not be added 1 \| mediaIds: Med00001/)
 })
 
+/** Whatever ends the wait on something that was started, the answer is its id and get_status, never "retry the same call". */
+test('a started export or import whose status cannot be read answers with its id, never a retry', async () => {
+  const outage = new ServiceUnavailableError('Authentication is temporarily unavailable. Try again in a few seconds.', { status: 503 })
+  const lost = (id) => async () => { throw new GenerationInterruptedError(id, outage, undefined, { shortId: 'Job12345' }) }
+  const followed = (res, id) => {
+    assert.ok(!res.isError)
+    assert.match(res.content[0].text, id)
+    assert.match(res.content[0].text, /get_status/)
+    assert.doesNotMatch(res.content[0].text, /Retry the same call/)
+  }
+  const made = await connect(fakeClient({ exportProjectAndWait: lost('exp-uuid'), import: lost('imp-uuid') }))
+  const exported = await made.callTool({ name: 'export', arguments: { projectId: 'p1', format: 'mp4' } })
+  followed(exported, /Job12345/)
+  assert.match(exported.content[0].text, /calling export again would make a second file/)
+  followed(await made.callTool({ name: 'import', arguments: { url: 'https://x/a.png' } }), /Job12345/)
+  const startLocalImport = async () => ({ jobId: 'job-9', kind: 'add', status: 'processing', computer: 'Studio' })
+  const waits = [
+    async () => { throw new TypeError('fetch failed') },
+    async () => [{ kind: null, id: 'job-9', state: 'unanswered', reason: outage.message, httpStatus: 503, appUrl: null, progress: null, detail: null }],
+  ]
+  for (const waitForStatus of waits) {
+    const mcp = await connect(fakeClient({ startLocalImport, waitForStatus }))
+    followed(await mcp.callTool({ name: 'import', arguments: { localPath: '/f' } }), /job-9/)
+  }
+})
+
 test('import of a localPath still running names the job to wait on; a failed one gives the computer\'s reason', async () => {
   const answer = (state, reason) => fakeClient({
     startLocalImport: async () => ({ jobId: 'job-2', kind: 'add', status: 'processing', computer: 'Studio' }),
@@ -6296,6 +6322,7 @@ test("list_exports lists a project's exports with their links and status", async
         return {
           exports: [
             { exportId: 'e2', shortId: 's2', appUrl: 'https://app.example/e2', status: 'rendering', exportType: 'video', title: 'Cut', outputUrl: null, thumbnailUrl: null, fileSizeBytes: null, durationSeconds: null, destination: null, shareId: 'x', shareUrl: null, createdAt: '2026-10-09' },
+            { exportId: 'e3', shortId: 's3', appUrl: 'https://app.example/e3', status: 'completed', exportType: 'video', title: 'Cut', outputUrl: null, thumbnailUrl: null, fileSizeBytes: 9, durationSeconds: 3, destination: null, shareId: null, shareUrl: null, createdAt: '2026-10-09', location: 'computer', savedPath: '/Volumes/D/Cut.mp4', computer: 'Studio' },
             { exportId: 'e1', shortId: 's1', appUrl: 'https://app.example/e1', status: 'completed', exportType: 'video', title: 'Cut', outputUrl: 'https://files.example/e1.mp4', thumbnailUrl: null, fileSizeBytes: 9, durationSeconds: 3, destination: null, shareId: 'y', shareUrl: 'https://pages.example/e1', createdAt: '2026-10-08', loudness: { target: 'off', outcome: 'off', gainDb: null, peakReductionDb: null, deliveredLufs: -20, deliveredTruePeakDbtp: -3, summary: 'Exported as mixed.' } },
           ],
           nextCursor: 'n',
@@ -6306,6 +6333,7 @@ test("list_exports lists a project's exports with their links and status", async
   const res = await mcp.callTool({ name: 'list_exports', arguments: { projectId: 'p1', limit: 2 } })
   assert.deepEqual(asked, ['p1', { limit: 2, cursor: undefined }])
   assert.match(res.content[0].text, /e2.*rendering/)
+  assert.match(res.content[0].text, /s3.*"Cut" \| saved on the computer "Studio" at \/Volumes\/D\/Cut\.mp4\n/)
   assert.match(res.content[0].text, /share page: https:\/\/pages\.example\/e1 \| Exported as mixed\./)
   assert.match(res.content[0].text, /\bn\b/)
 })
@@ -6612,16 +6640,16 @@ test('get_status prints a generation in its last stretch as running, and a settl
   assert.doesNotMatch(res.content[0].text, /applying/)
 })
 
-test('update_media takes mediaId, name and description, writes through the client and states the result', async () => {
+test('update_media takes mediaId, name, description and tags, writes through the client and states the result', async () => {
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
   const tool = tools.find((t) => t.name === 'update_media')
   assert.ok(tool, 'update_media is registered')
   const props = (tool.inputSchema as { properties: Record<string, unknown>; required?: string[] })
-  assert.deepEqual(Object.keys(props.properties).sort(), ['description', 'mediaId', 'name'])
+  assert.deepEqual(Object.keys(props.properties).sort(), ['description', 'mediaId', 'name', 'tags'])
   assert.deepEqual(props.required, ['mediaId'])
   assert.match(tool.description ?? '', /library:write/)
-  assert.match(tool.description ?? '', /neither is refused/)
+  assert.match(tool.description ?? '', /none is refused/)
   const res = await mcp.callTool({ name: 'update_media', arguments: { mediaId: 'a1B2c3D4', name: 'Renamed', description: 'About it' } })
   const out = (res.content as Array<{ text: string }>)[0].text
   assert.match(out, /Updated a1B2c3D4/)

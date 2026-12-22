@@ -14,6 +14,7 @@ import {
   GenerationTimeoutError,
   GenerationInterruptedError,
   pendingOutputId,
+  pendingJob,
   ConflictError,
   NotFoundError,
   ServiceUnavailableError,
@@ -1243,6 +1244,25 @@ test('generateReferenceSheetAndWait surfaces the outputId too', async () => {
     () => client.generateReferenceSheetAndWait({ sheetType: 'object', prompt: 'mug' }, { timeoutMs: 5_000 }),
     (err: unknown) => err instanceof GenerationInterruptedError && err.outputId === 'sheet_1',
   )
+})
+
+/** 2026-12-22: a 503 on a status read lost export OZcrVJ8W's id, the caller tried again, and the film rendered twice. */
+test('an export whose status read fails keeps its id, whether the server or the network failed', async () => {
+  const started = { status: 200, body: { exportId: 'exp-uuid', shortId: 'Exp12345', appUrl: 'https://app/exports/Exp12345', status: 'rendering' } }
+  const waits: Array<(c: ContentHero) => Promise<unknown>> = [
+    (c) => c.exportProjectAndWait('p1', { format: 'mp4' }, { timeoutMs: 5_000 }),
+    (c) => c.exportAppItemAndWait('tier-list', 'i1', {}, { timeoutMs: 5_000 }),
+  ]
+  for (const wait of waits) {
+    for (const cut of ['server', 'network']) {
+      const { fetch, calls } = stubFetch([started, { status: 503, body: { error: 'Authentication is temporarily unavailable. Try again in a few seconds.' } }])
+      const client = new ContentHero({ apiKey: 'k', fetch: async (url, init) => { if (cut === 'network' && calls.length === 1) throw new TypeError('fetch failed'); return fetch(url, init) } })
+      const err = await wait(client).then(() => null, (e: unknown) => e)
+      assert.ok(err instanceof GenerationInterruptedError, cut)
+      assert.deepEqual(pendingJob(err), { outputId: 'exp-uuid', shortId: 'Exp12345', appUrl: 'https://app/exports/Exp12345' })
+      assert.match(err.message, /Export Exp12345 started/)
+    }
+  }
 })
 
 test('a genuinely FAILED generation stays terminal, not interrupted', async () => {

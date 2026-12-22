@@ -8,8 +8,8 @@
  */
 import type { Command } from 'commander'
 import {
-  GenerationTimeoutError,
   describeExportShareLink,
+  pendingJob,
   withCodeWarnings,
   withExportLoudness,
   type ExportJob,
@@ -34,6 +34,8 @@ export function registerExport(program: Command): void {
     .option('--frame <n>', 'editor still (png/jpg) only: timeline frame to render (default 0)', toInt)
     .option('--no-watermark', 'remove the watermark (plan-gated)')
     .option('--loudness <lufs|off>', "video and sound only: this export's loudness, a target in LUFS or off, in place of the project's own (default the project's)", toLoudness)
+    .option('--link', 'video and sound rendered on your computer are saved there and not uploaded; this uploads the file and gives a download URL')
+    .option('--save-to <folder>', "video and sound only: a folder on the user's computer to save the file in ('default' for the one last used, else Downloads)")
     .option('--placement <where>', "video, sound, picture and document exports only: where it renders, device (the user's own computer, free, the default) or cloud (spends credits; name it only after the user agrees). A computer that cannot take it fails at once with the reason and the cloud's cost", toPlacement)
     .option('--get-cost', 'video, sound, picture and document exports only: run nothing and print what the export would cost on the computer (free) and in the cloud (credits)')
     .option('--max-chars-per-line <n>', 'subtitles only: longest line, 20 to 80 characters (default 42)', toInt)
@@ -58,6 +60,8 @@ export function registerExport(program: Command): void {
         ...(opts.watermark === false ? { watermark: false } : {}),
         ...(opts.loudness !== undefined ? { loudness: opts.loudness as Loudness } : {}),
         ...(opts.placement !== undefined ? { placement: opts.placement as 'device' | 'cloud' } : {}),
+        ...(opts.link ? { link: true } : {}),
+        ...(opts.saveTo !== undefined ? { saveTo: opts.saveTo as string } : {}),
       }
       if (opts.get_cost || opts.getCost) {
         const quote = await client.getExportCost(projectId, input)
@@ -70,9 +74,11 @@ export function registerExport(program: Command): void {
           ? await client.exportProjectAndWait(projectId, input, { timeoutMs: (opts.timeout as number | undefined) ?? 600000 })
           : await client.startExport(projectId, input)
       } catch (err) {
-        // Still running when the wait ended: the export is not lost, so name it and how to wait, and exit TIMEOUT.
-        if (!(err instanceof GenerationTimeoutError)) throw err
-        job = { exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' }
+        // Still running when the wait ended, or a status read failed: the export is not lost, so name it and how to wait,
+        // and exit TIMEOUT.
+        const pending = pendingJob(err)
+        if (!pending) throw err
+        job = { exportId: pending.outputId, shortId: pending.shortId, appUrl: pending.appUrl, status: 'rendering' }
         process.exitCode = EXIT.TIMEOUT
       }
       emit(job, ctx, () => exportHuman(job))
@@ -120,8 +126,8 @@ export function registerExport(program: Command): void {
         ? 'No exports.'
         : withMore(
             table(
-              ['ID', 'CREATED', 'TYPE', 'STATUS', 'TITLE', 'SHARE PAGE'],
-              p.exports.map((e) => [e.shortId || e.exportId, e.createdAt, e.exportType ?? '', e.status, e.title ?? '', e.shareUrl ?? '']),
+              ['ID', 'CREATED', 'TYPE', 'STATUS', 'TITLE', 'SHARE PAGE OR SAVED FILE'],
+              p.exports.map((e) => [e.shortId || e.exportId, e.createdAt, e.exportType ?? '', e.status, e.title ?? '', e.savedPath ? savedPlace(e) : (e.shareUrl ?? '')]),
             ),
             p.nextCursor,
           ),
@@ -141,11 +147,14 @@ export function exportQuoteHuman(quote: ExportQuote): string {
   return `On the user's computer: ${device}.\nIn the cloud: ${quote.cloud.credits} credits, about ${quote.cloud.estimatedSeconds} s.`
 }
 
+/** Where an export saved on the user's computer is. */
+const savedPlace = (e: { savedPath?: string; computer?: string }): string => `${e.savedPath}${e.computer ? ` on ${e.computer}` : ''}`
+
 export function exportHuman(job: ExportJobView): string {
   const head = `Export ${job.shortId || job.exportId}${job.appUrl ? ` (${job.appUrl})` : ''}`
   if (job.status === 'completed') {
     const share = describeExportShareLink(job.shareUrl)
-    return withCodeWarnings(withExportLoudness(`${head} completed: ${job.outputUrl}${share ? `\n${share}` : ''}`, job.loudness), job.warnings)
+    return withCodeWarnings(withExportLoudness(`${head} completed: ${job.savedPath ? `saved at ${savedPlace(job)}` : (job.outputUrl ?? 'it has no download link')}${share ? `\n${share}` : ''}`, job.loudness), job.warnings)
   }
   if (job.status === 'failed') {
     const cloud = job.blocked?.cloud ? ` In the cloud it would cost ${job.blocked.cloud.credits} credits, about ${job.blocked.cloud.estimatedSeconds} s. Ask the user, then export again with --placement cloud.` : ''

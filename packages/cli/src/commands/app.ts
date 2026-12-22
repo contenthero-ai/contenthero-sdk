@@ -16,8 +16,8 @@ import { readFileSync } from 'node:fs'
 import type { Command } from 'commander'
 import {
   APP_ITEM_SORTS,
-  GenerationTimeoutError,
   optionFromContract,
+  pendingJob,
   toolDescription,
   type AppId,
   type AppIndexEntry,
@@ -156,9 +156,11 @@ export function registerApp(program: Command): void {
           ? await client.exportAppItemAndWait(app as AppId, id, input, { timeoutMs: (opts.timeout as number | undefined) ?? 600000 })
           : await client.exportAppItem(app as AppId, id, input)
       } catch (err) {
-        // Still running when the wait ended: the export is not lost, so name it and how to wait, and exit TIMEOUT.
-        if (!(err instanceof GenerationTimeoutError)) throw err
-        job = { exportId: err.outputId, shortId: err.shortId, appUrl: err.appUrl, status: 'rendering' }
+        // Still running when the wait ended, or a status read failed: the export is not lost, so name it and how to wait,
+        // and exit TIMEOUT.
+        const pending = pendingJob(err)
+        if (!pending) throw err
+        job = { exportId: pending.outputId, shortId: pending.shortId, appUrl: pending.appUrl, status: 'rendering' }
         process.exitCode = EXIT.TIMEOUT
       }
       emit(job, ctx, () => exportHuman(job))
