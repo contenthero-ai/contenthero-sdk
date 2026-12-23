@@ -198,13 +198,4 @@ export function registerTemplate(program: Command): void {
     const result = await client.updateTemplate(id, { ...fieldsFrom(opts), ...placementFrom(opts) }, { expectedVersion: opts.expectedVersion as number | undefined })
     emit(result, ctx, written('Updated'))
   })
-
-  group
-    .command('delete')
-    .description('Delete one of your own templates (clips placed from it keep everything)')
-    .argument('<id>', 'template id')
-    .action(async (id: string, _opts, command: Command) => {
-      const { client, ctx } = makeClient(command)
-      emit(await client.deleteTemplate(id), ctx, (r: { deleted: boolean; id: string }) => `Deleted template ${r.id}.`)
-    })
 }

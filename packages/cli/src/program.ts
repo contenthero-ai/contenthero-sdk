@@ -14,7 +14,6 @@ import { registerConfig } from './commands/config.js'
 import { registerAccount } from './commands/account.js'
 import { registerModel } from './commands/model.js'
 import { registerTag } from './commands/tag.js'
-import { registerKlingElement } from './commands/kling-element.js'
 import { registerTemplate } from './commands/template.js'
 import { registerComments } from './commands/comments.js'
 import { registerStyleLibrary } from './commands/style-library.js'
@@ -62,7 +61,6 @@ export function buildProgram(): Command {
   registerConfig(program)
   registerAccount(program)
   registerModel(program)
-  registerKlingElement(program)
   registerTemplate(program)
   registerStyleLibrary(program)
   registerComments(program)

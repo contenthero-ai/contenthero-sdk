@@ -34,6 +34,7 @@ const MIME_BY_EXT: Record<string, string> = {
   webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4',
   ogg: 'audio/ogg', pdf: 'application/pdf', json: 'application/json', txt: 'text/plain',
   zip: 'application/zip', srt: 'application/x-subrip', vtt: 'text/vtt',
+  ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2',
 }
 
 const EXT_BY_MIME: Record<string, string> = Object.fromEntries(

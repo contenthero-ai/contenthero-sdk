@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ContentHero } from './client.js'
@@ -155,7 +156,8 @@ test('upload: a single target is one PUT with exactly the headers the server gav
   const ch = new ContentHero({ apiKey: 'k', fetch: server.fetch })
   const media = await ch.upload(new Blob([bytesOf(5)]), { ...opts, onProgress: (p) => progress.push(p) })
 
-  assert.deepEqual(server.log.created, [{ fileName: 'a.png', contentType: 'image/png', sizeBytes: 5 }])
+  const sha256 = createHash('sha256').update(bytesOf(5)).digest('hex')
+  assert.deepEqual(server.log.created, [{ fileName: 'a.png', contentType: 'image/png', sizeBytes: 5, sha256 }])
   assert.equal(server.log.puts.length, 1)
   assert.deepEqual(server.log.puts[0]!.headers, { 'Content-Type': 'image/png', 'x-amz-meta-user_id': 'u1' })
   assert.deepEqual([...server.log.puts[0]!.bytes], [...bytesOf(5)])
@@ -163,6 +165,18 @@ test('upload: a single target is one PUT with exactly the headers the server gav
   assert.equal(media.outputId, 'out_1')
   assert.deepEqual(progress.map((p) => p.uploadedBytes), [0, 5])
   assert.ok(progress.every((p) => p.outputId === 'out_1' && p.totalBytes === 5))
+})
+
+test('upload: bytes the account already holds are answered with that file, and nothing is sent', async () => {
+  const held = { outputId: 'held_1', shortId: 'abcd1234', url: 'https://media.example/a.png', appUrl: null, alreadyExisted: true }
+  const calls: string[] = []
+  const fetch: FetchLike = async (url, init) => {
+    calls.push(`${init?.method} ${new URL(url).pathname}`)
+    return new Response(JSON.stringify(held), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  const media = await new ContentHero({ apiKey: 'k', fetch }).upload(new Blob([bytesOf(5)]), opts)
+  assert.deepEqual([media.outputId, media.alreadyExisted], ['held_1', true])
+  assert.deepEqual(calls, ['POST /api/v1/media/uploads'])
 })
 
 test('upload: a multipart target sends the parts the server planned, sliced exactly, for every kind of input', async () => {

@@ -99,20 +99,6 @@ export function registerExport(program: Command): void {
       emit(job, ctx, () => exportHuman(job))
     })
 
-  exportCommand
-    .command('delete')
-    .description('PERMANENTLY delete one export and its file, irreversible; the project is unchanged (requires editor:write)')
-    .argument('<exportId>', 'the export id')
-    .option('--yes', 'confirm the irreversible permanent delete')
-    .action(async (exportId: string, opts: Record<string, unknown>, command: Command) => {
-      if (!opts.yes) {
-        throw new CliError('Permanent delete is irreversible: the export file is removed and its share page stops working. Re-run with --yes to confirm.', EXIT.USAGE)
-      }
-      const { client, ctx } = makeClient(command)
-      await client.deleteExport(exportId)
-      emit({ success: true, exportId }, ctx, () => `Permanently deleted export ${exportId}.`)
-    })
-
   withPageFlags(
     exportCommand
       .command('list')

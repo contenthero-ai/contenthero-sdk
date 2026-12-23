@@ -88,6 +88,8 @@ import type {
   ShareMediaInput,
   MediaShare,
   ArchiveInput,
+  DeleteInput,
+  DeleteResult,
   TrashInput,
   ApplyEditorOpsInput,
   ApplyEditorOpsResult,
@@ -149,8 +151,6 @@ import type {
   ModelInfo,
   PlatformSummary,
   PlatformSchema,
-  KlingElement,
-  CreateKlingElementRequest,
   Template,
   ListTemplatesOptions,
   TemplateListResult,
@@ -167,6 +167,8 @@ import type {
   PostPlatform,
   CardSummary,
   Tag,
+  TagContext,
+  ListTagsOptions,
   PublishResult,
   TranscribeRequest,
   TranscribeAudioRequest,
@@ -181,7 +183,6 @@ import type {
   CardAssetInput,
   Voice,
   WaitOptions,
-  KlingElementListResult,
   ListTemplateCategoriesOptions,
   TemplateCategoryListResult,
   AvatarListResult,
@@ -792,16 +793,6 @@ export class ContentHero {
   }
 
   /**
-   * Soft-delete an avatar.
-   *
-   * ⚠️ ITS LOOKS SURVIVE. They stay as library rows and can be reassigned to another avatar, which is
-   * what makes consolidating duplicate avatars recoverable rather than destructive.
-   */
-  async deleteAvatar(avatarId: string): Promise<{ deleted: boolean; avatarId: string }> {
-    return this.request('DELETE', `/api/v1/avatars/${encodeURIComponent(avatarId)}`)
-  }
-
-  /**
    * File images you already own onto an avatar as looks.
    *
    * ⚠️ THIS DOES NOT GENERATE ANYTHING. To make a NEW image and file it as a look, pass `avatarId` to
@@ -1051,6 +1042,7 @@ export class ContentHero {
     if (options.favorited) q.set('favorited', 'true')
     if (options.archived) q.set('archived', 'true')
     if (options.tags && options.tags.length > 0) q.set('tags', options.tags.join(','))
+    if (options.tagMatch) q.set('tagMatch', options.tagMatch)
     if (options.folder) q.set('folder', options.folder)
     if (options.path) q.set('path', options.path)
     if (options.computer) q.set('computer', options.computer)
@@ -1075,8 +1067,8 @@ export class ContentHero {
 
   /**
    * Rename a stored file or give it a description, after upload (`PATCH /api/v1/media/{token}`). Pass `name`,
-   * `description` or both; neither is refused. Only files in the library can be changed this way, never a
-   * generated output or a stock item. Returns the updated item, shaped as `getMedia` returns it. Requires the
+   * `description` or both; neither is refused. A name can be set on any stored file, generated outputs included; a
+   * description not on a generated output; neither on a stock item. Returns the updated item, shaped as `getMedia` returns it. Requires the
    * `library:write` scope.
    */
   async updateMedia(idToken: string, patch: UpdateMediaInput): Promise<MediaItem> {
@@ -1093,6 +1085,7 @@ export class ContentHero {
     const q = new URLSearchParams({ query })
     if (options.kinds && options.kinds.length > 0) q.set('kinds', options.kinds.join(','))
     if (options.tags && options.tags.length > 0) q.set('tags', options.tags.join(','))
+    if (options.tagMatch) q.set('tagMatch', options.tagMatch)
     setPage(q, options)
     if (options.smallCopies) q.set('smallCopies', 'true')
     return this.request<SearchMediaPage>('GET', `/api/v1/media/search?${q.toString()}`)
@@ -1158,11 +1151,6 @@ export class ContentHero {
     return data.folders
   }
 
-  async deleteFolder(folderId: string): Promise<void> {
-    await this.request<{ ok: boolean }>('DELETE', `/api/v1/library/folders/${encodeURIComponent(folderId)}`)
-  }
-
-
   /**
    * Resolve a batch of media references to vision-ready URLs + light metadata (the
    * micro drill-in behind view's macro screenshot). Each item is a raw
@@ -1218,11 +1206,12 @@ export class ContentHero {
    * Finish an upload once its bytes were sent. A multipart upload needs `parts`: the number and ETag of every part.
    * Idempotent: completing twice answers the same media.
    */
-  async completeUpload(outputId: string, parts?: CompletedUploadPart[]): Promise<UploadedMedia> {
+  async completeUpload(outputId: string, parts?: CompletedUploadPart[], options: { fontRightsConfirmed?: boolean } = {}): Promise<UploadedMedia> {
+    const confirmed = options.fontRightsConfirmed !== undefined
     return this.request<UploadedMedia>(
       'POST',
       `/api/v1/media/uploads/${encodeURIComponent(outputId)}/complete`,
-      parts ? { parts } : undefined,
+      parts || confirmed ? { ...(parts ? { parts } : {}), ...(confirmed ? { fontRightsConfirmed: options.fontRightsConfirmed } : {}) } : undefined,
     )
   }
 
@@ -1246,7 +1235,7 @@ export class ContentHero {
         createUpload: (input) => this.createUpload(input),
         signUploadParts: (outputId, partNumbers) => this.signUploadParts(outputId, partNumbers),
         listUploadParts: (outputId) => this.listUploadParts(outputId),
-        completeUpload: (outputId, parts) => this.completeUpload(outputId, parts),
+        completeUpload: (outputId, parts) => this.completeUpload(outputId, parts, { fontRightsConfirmed: opts.fontRightsConfirmed }),
         abortUpload: (outputId) => this.abortUpload(outputId),
         put: (url, headers, body, signal) => this.putToStore(url, headers, body, signal),
         failed: () => this.notifyResponse({ type: 'failed' }),
@@ -1369,44 +1358,6 @@ export class ContentHero {
   }
 
   // -------------------------------------------------------------------------
-  // Kling elements (Kling 3.0's reusable references)
-  // -------------------------------------------------------------------------
-
-  /** List the account's saved Kling elements (newest first), a page at a time. */
-  async listKlingElements(options: PageOptions = {}): Promise<KlingElementListResult> {
-    const q = new URLSearchParams()
-    setPage(q, options)
-    return this.request<KlingElementListResult>('GET', `/api/v1/kling-elements${queryOf(q)}`)
-  }
-
-  /** Get one saved Kling element by id. */
-  async getKlingElement(id: string): Promise<KlingElement> {
-    return this.request<KlingElement>('GET', `/api/v1/kling-elements/${encodeURIComponent(id)}`)
-  }
-
-  /**
-   * Create a reusable Kling element from 2-4 images (or 1 video). Inputs may
-   * be URLs or output-id tokens (generate the angle shots first, then assemble).
-   * Reference it later in a Kling generation via references.klingElements [{ klingElementId }].
-   */
-  async createKlingElement(request: CreateKlingElementRequest): Promise<KlingElement> {
-    return this.request<KlingElement>('POST', '/api/v1/kling-elements', request)
-  }
-
-  /** Update a saved Kling element's name / description / category. */
-  async updateKlingElement(
-    id: string,
-    patch: { name?: string; description?: string; category?: string },
-  ): Promise<KlingElement> {
-    return this.request<KlingElement>('PATCH', `/api/v1/kling-elements/${encodeURIComponent(id)}`, patch)
-  }
-
-  /** Delete a saved Kling element. */
-  async deleteKlingElement(id: string): Promise<{ deleted: boolean; id: string }> {
-    return this.request<{ deleted: boolean; id: string }>('DELETE', `/api/v1/kling-elements/${encodeURIComponent(id)}`)
-  }
-
-  // -------------------------------------------------------------------------
   // Templates (the editor's Elements: reusable code, shapes and animated emoji)
   // -------------------------------------------------------------------------
 
@@ -1463,11 +1414,6 @@ export class ContentHero {
   async updateTemplate(id: string, fields: TemplateFields & Placement, options: { expectedVersion?: number } = {}): Promise<TemplateWriteResult> {
     const body = options.expectedVersion != null ? { ...fields, expectedVersion: options.expectedVersion } : fields
     return this.request<TemplateWriteResult>('PATCH', `/api/v1/templates/${encodeURIComponent(id)}`, body)
-  }
-
-  /** Delete one of the caller's own templates. Placed copies keep everything. To hide one instead, archive it. */
-  async deleteTemplate(id: string): Promise<{ deleted: boolean; id: string }> {
-    return this.request<{ deleted: boolean; id: string }>('DELETE', `/api/v1/templates/${encodeURIComponent(id)}`)
   }
 
   // -------------------------------------------------------------------------
@@ -1724,18 +1670,6 @@ export class ContentHero {
     return data.space
   }
 
-  /**
-   * Delete a space. The server REFUSES a space that still holds cards, naming
-   * the count, because the delete cascades to every card in it along with their
-   * covers, captions, posts and schedules.
-   */
-  async deleteSpace(spaceId: string): Promise<{ id: string }> {
-    return this.request<{ id: string }>(
-      'DELETE',
-      `/api/v1/spaces/${encodeURIComponent(spaceId)}`,
-    )
-  }
-
   // -------------------------------------------------------------------------
   // Style libraries (shared code that projects pin and import, published in frozen versions)
   //
@@ -1898,16 +1832,17 @@ export class ContentHero {
   // field on createCard / updateCard)
   // -------------------------------------------------------------------------
 
-  /** List the account's tags, by name, a page at a time. */
-  async listTags(options: PageOptions = {}): Promise<TagListResult> {
+  /** The account's tags, by name, a page at a time: one context's, or all. */
+  async listTags(options: ListTagsOptions = {}): Promise<TagListResult> {
     const q = new URLSearchParams()
+    if (options.context) q.set('context', options.context)
     setPage(q, options)
     return this.request<TagListResult>('GET', `/api/v1/tags${queryOf(q)}`)
   }
 
-  /** Create a tag (the name is lowercased). Throws if it already exists. */
-  async createTag(name: string): Promise<Tag> {
-    const data = await this.request<{ tag: Tag }>('POST', '/api/v1/tags', { name })
+  /** Create a tag (the name is lowercased) in a context (default `planner`). Throws if the context already has it. */
+  async createTag(name: string, options: { context?: TagContext } = {}): Promise<Tag> {
+    const data = await this.request<{ tag: Tag }>('POST', '/api/v1/tags', { name, ...(options.context ? { context: options.context } : {}) })
     return data.tag
   }
 
@@ -1920,12 +1855,6 @@ export class ContentHero {
     )
     return data.tag
   }
-
-  /** Delete a tag from the account (cascades off every post). */
-  async deleteTag(id: string): Promise<{ id: string }> {
-    return this.request<{ id: string }>('DELETE', `/api/v1/tags/${encodeURIComponent(id)}`)
-  }
-
 
   /**
    * Publish a card's posts NOW: every post on the card, or only the named
@@ -2176,6 +2105,16 @@ export class ContentHero {
   }
 
   /**
+   * PERMANENTLY delete an item by `assetType` and `id`; `confirm: true` is the caller's to pass, never sent for them.
+   * Where an item can be archived, `archive` is the reversible choice. A project goes with its history and versions, an
+   * export with its file and share page, a brand kit with its knowledge. A folder's contents survive, a space holding
+   * cards is refused, a tag leaves every item it was on, an avatar's looks survive. Requires the kind's write scope.
+   */
+  async delete(input: DeleteInput): Promise<DeleteResult> {
+    return this.request<DeleteResult>('POST', '/api/v1/delete', input)
+  }
+
+  /**
    * Archive an asset. Requires the `favorites:write` scope.
    *
    * Pass `{ assetType, id }` for a top-level asset (post, brand_kit,
@@ -2373,18 +2312,6 @@ export class ContentHero {
   }
 
   /**
-   * PERMANENTLY delete a project (irreversible hard delete, distinct from the reversible archive). The
-   * `?confirm=true` opt-in is sent for you. To reversibly hide a project instead, use `archive`. Requires
-   * the `editor:write` scope.
-   */
-  async deleteProject(projectId: string): Promise<void> {
-    await this.request<{ success: boolean }>(
-      'DELETE',
-      `/api/v1/projects/${encodeURIComponent(projectId)}?confirm=true`,
-    )
-  }
-
-  /**
    * Change a project: rename it, choose its brand kit, choose or frame its cover, and change its settings: its canvas
    * size, and a video project's frame rate, delivery loudness, magnetic main track, linkage and linked tracks. A PATCH:
    * a field left out is left alone, and `brandKitId` / `coverPosition` take `null` to clear them. A setting belongs to
@@ -2553,15 +2480,6 @@ export class ContentHero {
    */
   async getExport(exportId: string, init: { signal?: AbortSignal } = {}): Promise<ExportJob> {
     return this.request<ExportJob>('GET', `/api/v1/exports/${encodeURIComponent(exportId)}`, undefined, init)
-  }
-
-  /**
-   * PERMANENTLY delete one export: its file is removed and its share page stops working. Irreversible; the project is
-   * unchanged. One still running is refused, so wait for it with `getStatus` (kind `'export'`) first. The
-   * `?confirm=true` opt-in is sent for you. Requires the `editor:write` scope.
-   */
-  async deleteExport(exportId: string): Promise<void> {
-    await this.request<{ success: boolean }>('DELETE', `/api/v1/exports/${encodeURIComponent(exportId)}?confirm=true`)
   }
 
   /**
@@ -3045,7 +2963,7 @@ export function importedMediaFrom(gen: Generation, shortId: string | null): Impo
       appUrl: dup.appUrl,
       shortId: dup.shortId,
       alreadyExisted: true,
-      existing: { objectName: dup.objectName, role: dup.role, ownedBy: dup.ownedBy },
+      existing: { objectName: dup.objectName, role: dup.role, ownedBy: dup.ownedBy, ...(dup.nameNotApplied ? { nameNotApplied: dup.nameNotApplied } : {}) },
     }
   }
   return {

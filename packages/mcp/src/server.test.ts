@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { ContentHero, ValidationError, GenerationTimeoutError, GenerationInterruptedError, ServiceUnavailableError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION, inputReferences, listedInputSchema, type ContractToolName } from '@contenthero/sdk'
+import { ContentHero, ValidationError, GenerationTimeoutError, GenerationInterruptedError, ServiceUnavailableError, InsufficientCreditsError, LIST_SORTS, MEDIA_LIST_SOURCES, MEDIA_STOCK_COLLECTIONS, MEDIA_STOCK_ORIENTATIONS, SORT_ORDERS, toolDescription, AGENT_CONTRACT, AGENT_CONTRACT_VERSION, inputReferences, listedInputSchema, type ContractToolName, DELETE_ASSET_TYPES } from '@contenthero/sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { buildServer, attachmentsFor, registerTools, MEDIA_HOST } from './server.js'
 import { completedResult } from './format.js'
@@ -439,17 +439,16 @@ function fakeClient(overrides = {}) {
     getConnectedAccount: async (id) => ({ id, platform: 'instagram', accountId: '178414', accountName: 'ContentHero', accountHandle: 'contenthero', accountUrl: 'https://instagram.com/contenthero', connectionStatus: 'connected', connectionType: 'oauth', capabilities: { publish: true, analytics: false }, isDefault: true, lastSyncedAt: 't', lastValidatedAt: 't', createdAt: 't' }),
     listTags: async () => ({
       tags: [
-        { id: 't1', name: 'contenthero', isDefault: false, isSystem: false },
-        { id: 't2', name: 'feature', isDefault: false, isSystem: false },
+        { id: 't1', name: 'contenthero', context: 'planner', isDefault: false, isSystem: false },
+        { id: 't2', name: 'feature', context: 'media', isDefault: false, isSystem: false },
       ],
       nextCursor: null,
     }),
-    createTag: async (name) => ({ id: 't-new', name: name.toLowerCase(), isDefault: false, isSystem: false }),
-    updateTag: async (id, name) => ({ id, name: name.toLowerCase(), isDefault: false, isSystem: false }),
-    deleteTag: async (id) => ({ id }),
+    createTag: async (name, options) => ({ id: 't-new', name: name.toLowerCase(), context: options?.context ?? 'planner', isDefault: false, isSystem: false }),
+    updateTag: async (id, name) => ({ id, name: name.toLowerCase(), context: 'planner', isDefault: false, isSystem: false }),
     import: async (_input) => ({ outputId: 'im1', url: 'https://cloud/im1.png' }),
     favorite: async () => {},
-    updateMedia: async (id, patch) => ({ mediaId: id, name: patch.name ?? 'Old', description: patch.description ?? null }),
+    updateMedia: async (id, patch) => ({ mediaId: id, name: patch.name ?? 'Old', description: patch.description ?? null, tags: patch.tags ?? [] }),
     archive: async () => {},
     applyEditorOps: async (input) => ({ surface: input.projectId === 'canvas1' ? 'canvas' : 'editor', revision: 5, results: input.ops.map((o) => ({ op: o.op, opId: o.opId ?? 'mock-op-id', ok: true })) }),
     listProjects: async () => ({
@@ -461,8 +460,6 @@ function fakeClient(overrides = {}) {
     getProject: async (projectId, options) => ({ id: projectId, type: 'editor', kind: 'editor', title: 'My Edit', orientation: '16:9', width: 1920, height: 1080, thumbnailUrl: null, isArchived: false, isFavorited: false, createdAt: null, updatedAt: null, surface: 'editor', revision: 4, state: { tracks: [] }, assetReferences: [], brandKitId: null, exportedCardId: null, exportedUrl: null, shareId: null, favoritedAt: null, archivedAt: null }),
     view: async (input) => ({ live: { context: { surface: 'canvas', focusedSlideId: 's1', selectedLayerIds: ['l1'], snapshotUrl: 'https://x/snap.webp' }, participant: { userId: 'u1', sessionId: 'sess', surface: 'canvas', projectId: input?.projectId ?? 'p1', cardId: null, updatedAt: '2026-07-12T00:00:00Z' }, participants: [{ userId: 'u1', sessionId: 'sess', surface: 'canvas', projectId: 'p1', cardId: null, updatedAt: '2026-07-12T00:00:00Z' }] } }),
     createProject: async (input) => ({ id: 'new1', type: input.type ?? 'editor', kind: input.type ?? 'editor', title: input.title ?? 'Untitled', orientation: input.orientation ?? '16:9', width: 1920, height: 1080, thumbnailUrl: null, isArchived: false, isFavorited: false, createdAt: null, updatedAt: null, surface: input.type ?? 'editor', revision: 0, state: {}, assetReferences: [], brandKitId: null, exportedCardId: null, exportedUrl: null, shareId: null, favoritedAt: null, archivedAt: null }),
-    deleteProject: async () => {},
-    deleteExport: async () => {},
     importProject: async (input) => ({ id: 'imp1', type: 'canvas', kind: 'canvas', title: input.title ?? 'Imported deck', orientation: '16:9', width: 1920, height: 1080, thumbnailUrl: null, isArchived: false, isFavorited: false, createdAt: null, updatedAt: null, surface: 'canvas', revision: 0, state: { slides: [] }, assetReferences: [], brandKitId: null, exportedCardId: null, exportedUrl: null, shareId: null, favoritedAt: null, archivedAt: null }),
     getLayerTypes: async () => ({ projectType: 'canvas', surface: 'canvas', description: 'canvas types', sharedProps: { base: [], transform: [], decoration: [], adjust: [] }, layerTypes: [{ type: 'text', description: 'text', props: [{ name: 'text', type: 'string' }], supports: ['transform'] }] }),
     getCodeGuide: async () => ({ version: 'abc12345', markdown: "# Writing a clip's code\n\nA clip's code is a React component.\n", compositionLongestEdge: 960, maxCodeBytes: 524288, modules: [], noImportNeeded: [], notAvailable: [], clockCalls: [], brandProps: [], examples: [] }),
@@ -532,14 +529,14 @@ test('every tool input parameter is camelCase', async () => {
  * An id parameter names the thing it identifies.
  *
  * A bare `id` is fine on a UNIVERSAL tool, where the caller supplies `assetType` to say what kind of id
- * it is: `favorite` and `archive` are exactly that, and renaming their `id` would be wrong. On a
+ * it is: `favorite`, `archive` and `delete` are exactly that, and renaming their `id` would be wrong. On a
  * single-resource tool it is a missed opportunity to be unambiguous, and it is how `delete_element`
  * ended up taking `id` while its five sibling deletes each took a named one. `download` is universal too: its id
  * names a media item of any kind or an export, as the server reads it. `list_comments` and `comment` name a project or a card by
  * `assetType`, so their `id` is universal too.
  */
 test('single-resource tools name their id parameter after the resource', async () => {
-  const UNIVERSAL = new Set(['favorite', 'archive', 'share', 'download', 'list_comments', 'comment'])
+  const UNIVERSAL = new Set(['favorite', 'archive', 'delete', 'share', 'download', 'list_comments', 'comment'])
   const mcp = await connect(fakeClient())
   const { tools } = await mcp.listTools()
   const offenders = tools
@@ -1636,21 +1633,29 @@ test('update_avatar rejects an unknown op at the schema boundary', async () => {
   assert.ok(res.isError, 'an op the server cannot apply must fail before it is sent')
 })
 
-test('delete_avatar says the looks survive, because "deleted" reads as terminal', async () => {
-  let capturedId
+test('delete requires confirm:true, sends the caller\'s own confirm and says what survives', async () => {
+  const calls = []
   const mcp = await connect(
     fakeClient({
-      deleteAvatar: async (id) => {
-        capturedId = id
-        return { deleted: true, avatarId: id }
+      delete: async (input) => {
+        calls.push(input)
+        return { deleted: true, assetType: input.assetType, id: input.id }
       },
     }),
   )
-  const res = await mcp.callTool({ name: 'delete_avatar', arguments: { avatarId: 'av1' } })
-  assert.ok(!res.isError)
-  assert.equal(capturedId, 'av1')
-  assert.match(res.content[0].text, /looks are retained/i)
+  const missing = await mcp.callTool({ name: 'delete', arguments: { assetType: 'project', id: 'p1' } })
+  assert.ok(missing.isError)
+  assert.equal(calls.length, 0)
+  for (const assetType of DELETE_ASSET_TYPES) {
+    const res = await mcp.callTool({ name: 'delete', arguments: { assetType, id: 'x1', confirm: true } })
+    assert.ok(!res.isError, assetType)
+    assert.match(res.content[0].text, new RegExp(`^Deleted ${assetType} x1\\.`))
+  }
+  assert.deepEqual(calls, DELETE_ASSET_TYPES.map((assetType) => ({ assetType, id: 'x1', confirm: true })))
+  const avatar = await mcp.callTool({ name: 'delete', arguments: { assetType: 'avatar', id: 'av1', confirm: true } })
+  assert.match(avatar.content[0].text, /looks are retained/i)
 })
+
 
 test('list_voices marks favorites and exposes the voiceId + preview', async () => {
   const mcp = await connect(fakeClient())
@@ -1933,32 +1938,24 @@ test('list_tags lists the account tags', async () => {
   const mcp = await connect(fakeClient())
   const res = await mcp.callTool({ name: 'list_tags', arguments: {} })
   assert.ok(!res.isError)
-  assert.match(res.content[0].text, /contenthero \(id t1\)/)
-  assert.match(res.content[0].text, /feature \(id t2\)/)
+  assert.match(res.content[0].text, /contenthero \[planner\] \(id t1\)/)
+  assert.match(res.content[0].text, /feature \[media\] \(id t2\)/)
 })
 
 test('create_tag lowercases and returns the tag', async () => {
   let captured
   const mcp = await connect(
     fakeClient({
-      createTag: async (name) => {
-        captured = name
-        return { id: 't9', name: name.toLowerCase(), isDefault: false, isSystem: false }
+      createTag: async (name, options) => {
+        captured = [name, options?.context]
+        return { id: 't9', name: name.toLowerCase(), context: options?.context ?? 'planner', isDefault: false, isSystem: false }
       },
     }),
   )
-  const res = await mcp.callTool({ name: 'create_tag', arguments: { name: 'Reference Sheets' } })
+  const res = await mcp.callTool({ name: 'create_tag', arguments: { name: 'Reference Sheets', context: 'media' } })
   assert.ok(!res.isError)
-  assert.equal(captured, 'Reference Sheets')
-  assert.match(res.content[0].text, /Created: reference sheets \(id t9\)/)
-})
-
-test('delete_tag destroys the tag and notes the cascade', async () => {
-  const mcp = await connect(fakeClient())
-  const res = await mcp.callTool({ name: 'delete_tag', arguments: { tagId: 't1' } })
-  assert.ok(!res.isError)
-  assert.match(res.content[0].text, /Tag deleted \(id t1\)/)
-  assert.match(res.content[0].text, /removed from all posts/)
+  assert.deepEqual(captured, ['Reference Sheets', 'media'])
+  assert.match(res.content[0].text, /Created: reference sheets \[media\] \(id t9\)/)
 })
 
 test('create_card forwards tags', async () => {
@@ -4476,25 +4473,6 @@ test('get_schema refuses an input its kind does not take, instead of ignoring it
   assert.match(formatAlone.content[0].text, /format narrows one platform/)
 })
 
-test('delete_project requires confirm:true and reports the permanent delete', async () => {
-  const mcp = await connect(fakeClient())
-  // Missing confirm -> schema rejects before the handler runs.
-  const missing = await mcp.callTool({ name: 'delete_project', arguments: { projectId: 'p1' } })
-  assert.ok(missing.isError)
-  const ok = await mcp.callTool({ name: 'delete_project', arguments: { projectId: 'p1', confirm: true } })
-  assert.ok(!ok.isError)
-  assert.match((ok.content[0]).text, /Permanently deleted project p1/)
-})
-
-test('delete_export requires confirm:true and reports the permanent delete', async () => {
-  const mcp = await connect(fakeClient())
-  const missing = await mcp.callTool({ name: 'delete_export', arguments: { exportId: 'e1' } })
-  assert.ok(missing.isError)
-  const ok = await mcp.callTool({ name: 'delete_export', arguments: { exportId: 'e1', confirm: true } })
-  assert.ok(!ok.isError)
-  assert.match((ok.content[0]).text, /Permanently deleted export e1/)
-})
-
 test('update_timeline applies ops and reports the new revision', async () => {
   const mcp = await connect(fakeClient())
   const res = await mcp.callTool({
@@ -5345,57 +5323,6 @@ test('a connecting agent is told where the user\'s files live, so a blocked down
   assert.ok(instructions.includes(MEDIA_HOST), `the instructions do not name ${MEDIA_HOST}`)
 })
 
-/**
- * KLING ELEMENTS, NEVER BARE "ELEMENTS" (agreed 2026-10-04). The five tools were `list_elements` and its family,
- * filed in the editor group, where an agent read them as the editor's Elements panel. They cut over in one release
- * (agents read the tool list on every connection, as with `get_schema`); only generate_video's inputs keep the old
- * spelling for a window, because code sends those by name.
- */
-const KLING_ELEMENT_TOOLS = ['list_kling_elements', 'get_kling_element', 'create_kling_element', 'update_kling_element', 'delete_kling_element']
-
-test('Kling element tools are named for Kling, filed with the characters, and the old names are gone', async () => {
-  const mcp = await connect(fakeClient())
-  const names = (await mcp.listTools()).tools.map((t) => t.name)
-  assert.deepEqual(KLING_ELEMENT_TOOLS.filter((n) => !names.includes(n)), [], 'Kling element tools missing')
-  const retired = ['list_elements', 'get_element', 'create_element', 'update_element', 'delete_element']
-  assert.deepEqual(retired.filter((n) => names.includes(n)), [], 'pre-rename tool names still advertised')
-  const characters = TOOL_GROUPS.find((g) => g.slug === 'characters')
-  assert.deepEqual(KLING_ELEMENT_TOOLS.filter((n) => !characters.tools.includes(n)), [])
-})
-
-test('the Kling element tools reach the Kling element SDK methods, by klingElementId', async () => {
-  const row = {
-    id: '11111111-1111-4111-8111-111111111111', shortId: 'Kling001', appUrl: 'https://app/kling-element/Kling001',
-    name: 'hero', category: 'character', description: 'the subject',
-    inputUrls: ['https://cdn/a.png', 'https://cdn/b.png'], inputVideoUrl: null, previewUrl: 'https://cdn/a.png', createdAt: 't',
-  }
-  const calls = []
-  const mcp = await connect(
-    fakeClient({
-      listKlingElements: async () => (calls.push('list'), { klingElements: [row], nextCursor: null }),
-      getKlingElement: async (id) => (calls.push(`get ${id}`), row),
-      createKlingElement: async (req) => (calls.push(`create ${JSON.stringify(req)}`), row),
-      updateKlingElement: async (id, patch) => (calls.push(`update ${id} ${JSON.stringify(patch)}`), row),
-      deleteKlingElement: async (id) => (calls.push(`delete ${id}`), { deleted: true, id }),
-    }),
-  )
-  const listed = await mcp.callTool({ name: 'list_kling_elements', arguments: {} })
-  assert.match(listed.content[0].text, /^1 Kling element\(s\):/)
-  const got = await mcp.callTool({ name: 'get_kling_element', arguments: { klingElementId: 'Kling001' } })
-  assert.match(got.content[0].text, /klingElements \[\{ klingElementId: "Kling001" \}\]/)
-  await mcp.callTool({ name: 'create_kling_element', arguments: { name: 'hero', description: 'the subject', images: row.input_urls } })
-  await mcp.callTool({ name: 'update_kling_element', arguments: { klingElementId: 'Kling001', name: 'villain' } })
-  const deleted = await mcp.callTool({ name: 'delete_kling_element', arguments: { klingElementId: 'Kling001' } })
-  assert.equal(deleted.content[0].text, 'Deleted Kling element Kling001.')
-  assert.deepEqual(calls, [
-    'list',
-    'get Kling001',
-    `create ${JSON.stringify({ name: 'hero', description: 'the subject', images: row.input_urls })}`,
-    'update Kling001 {"name":"villain"}',
-    'delete Kling001',
-  ])
-})
-
 test('generate_video forwards an inline Kling element made of a video, and one with a voice, and advertises both fields', async () => {
   let captured
   const mcp = await connect(
@@ -5474,7 +5401,7 @@ test('generate_video forwards klingElements alone: the deprecated elements and e
  * TEMPLATES (motion graphics 5.7): the editor's Elements, filed with the editor, on the template SDK methods. A write
  * reports what the checks warned about, and archive and favorite take a template like any other asset.
  */
-const TEMPLATE_TOOLS = ['list_templates', 'get_template', 'create_template', 'update_template', 'delete_template']
+const TEMPLATE_TOOLS = ['list_templates', 'get_template', 'create_template', 'update_template']
 
 test('the template tools are filed with the editor, and reach the template SDK methods by templateId', async () => {
   const row = {
@@ -5491,7 +5418,6 @@ test('the template tools are filed with the editor, and reach the template SDK m
       getTemplate: async (id) => (calls.push(`get ${id}`), row),
       createTemplate: async (req) => (calls.push(`create ${JSON.stringify(req)}`), { template: row, warnings: ['interpolate was given keyframes out of order'] }),
       updateTemplate: async (id, fields, opts) => (calls.push(`update ${id} ${JSON.stringify(fields)} ${JSON.stringify(opts)}`), { template: row, warnings: [] }),
-      deleteTemplate: async (id) => (calls.push(`delete ${id}`), { deleted: true, id }),
     }),
   )
   const editor = TOOL_GROUPS.find((g) => g.slug === 'editor')
@@ -5512,9 +5438,6 @@ test('the template tools are filed with the editor, and reach the template SDK m
   assert.match(saved.content[0].text, /Saved template "Lower third" .*version 3\.\nWarnings \(it was saved anyway\):\n- interpolate was given keyframes out of order/)
   await mcp.callTool({ name: 'create_template', arguments: { fromTemplateId: row.id, name: 'Mine' } })
   await mcp.callTool({ name: 'update_template', arguments: { templateId: row.id, expectedVersion: 3, props: { title: 'Bye' } } })
-  const deleted = await mcp.callTool({ name: 'delete_template', arguments: { templateId: row.id } })
-  assert.equal(deleted.content[0].text, `Deleted template ${row.id}. Clips placed from it keep everything.`)
-
   assert.deepEqual(calls, [
     `list ${JSON.stringify({ scope: 'user', kind: 'code', category: ['lower-thirds'], archived: 'only' })}`,
     `list ${JSON.stringify({ kind: 'logo' })}`,
@@ -5522,7 +5445,6 @@ test('the template tools are filed with the editor, and reach the template SDK m
     `create ${JSON.stringify({ category: 'lower-thirds', fromItem: { itemId: 'g1', projectId: '11111111-1111-4111-8111-111111111111' } })}`,
     `create ${JSON.stringify({ name: 'Mine', fromTemplateId: row.id })}`,
     `update ${row.id} {"props":{"title":"Bye"}} {"expectedVersion":3}`,
-    `delete ${row.id}`,
   ])
 })
 
@@ -5673,7 +5595,8 @@ test('upload tools: schemas and approved wording, with the old names gone', asyn
   // Principle-based: no number another system owns appears in any of the three texts or their parameter texts.
   const texts = (v: unknown): string[] => (typeof v === 'string' ? [] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (k === 'description' && typeof x === 'string' ? [x] : texts(x))) : [])
   const prose = ['create_upload', 'sign_upload_parts', 'complete_upload'].flatMap((n) => texts(byName(n))).join(' ')
-  assert.doesNotMatch(prose, /\d{2,}|MiB|MB\b|GB\b/)
+  // The hash's name carries digits and is no limit.
+  assert.doesNotMatch(prose.replace(/sha-?256/gi, ''), /\d{2,}|MiB|MB\b|GB\b/)
   assert.doesNotMatch(prose, /[\u2013\u2014]/)
 
   const files = byName('create_upload').inputSchema.properties.files
@@ -5965,7 +5888,7 @@ test('every sortable list tool offers exactly its list\'s sort fields and the tw
   }
   for (const tool of [
     'list_tags', 'list_avatars', 'list_voices', 'list_brand_kits', 'list_tracked_accounts', 'list_connected_accounts',
-    'list_kling_elements', 'list_stages', 'list_spaces', 'list_folders', 'list_project_versions',
+    'list_stages', 'list_spaces', 'list_folders', 'list_project_versions',
   ]) {
     assert.ok(props(tool).limit && props(tool).cursor, `${tool} pages`)
   }
@@ -6650,11 +6573,12 @@ test('update_media takes mediaId, name, description and tags, writes through the
   assert.deepEqual(props.required, ['mediaId'])
   assert.match(tool.description ?? '', /library:write/)
   assert.match(tool.description ?? '', /none is refused/)
-  const res = await mcp.callTool({ name: 'update_media', arguments: { mediaId: 'a1B2c3D4', name: 'Renamed', description: 'About it' } })
+  const res = await mcp.callTool({ name: 'update_media', arguments: { mediaId: 'a1B2c3D4', name: 'Renamed', description: 'About it', tags: ['rain'] } })
   const out = (res.content as Array<{ text: string }>)[0].text
   assert.match(out, /Updated a1B2c3D4/)
   assert.match(out, /Name: Renamed/)
   assert.match(out, /Description: About it/)
+  assert.match(out, /Tags: rain/)
 })
 
 test('list_templates states that a brand\'s own logos are added through update_brand_kit', async () => {

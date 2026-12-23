@@ -17,7 +17,6 @@ import { Option } from 'commander'
 import { collect, withPageFlags } from '../args.js'
 import { CliError, EXIT } from '../errors.js'
 
-
 export function registerFolder(program: Command): void {
   const folder = program.command('folder').description('Organize the library into manual and smart folders')
 
@@ -84,16 +83,6 @@ export function registerFolder(program: Command): void {
         parentId: (opts.parent as string | undefined) ?? null,
       })
       emit(f, ctx, (x: Folder) => `Created ${x.type} folder "${x.name}" (${x.id}).`)
-    })
-
-  folder
-    .command('delete')
-    .description('Delete a folder and its subtree (pointers only; assets are never deleted)')
-    .argument('<id>', 'folder id')
-    .action(async (id: string, _opts: Record<string, unknown>, command: Command) => {
-      const { client, ctx } = makeClient(command)
-      await client.deleteFolder(id)
-      emit({ ok: true }, ctx, () => `Deleted folder ${id}.`)
     })
 
   folder

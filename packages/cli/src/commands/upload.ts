@@ -21,8 +21,11 @@ export function uploadedHuman(m: UploadedMedia): string {
     ['Output id', displayId({ id: m.outputId, shortId: m.shortId })],
     // The name it was uploaded with, as the library lists it, so a batch reads back which file is which.
     ...(m.fileName ? [['Name', m.fileName] as [string, string]] : []),
-    ...linkRow(m),
-    ['URL', m.url],
+    ...(m.alreadyExisted ? [['Already in your library', 'nothing was uploaded'] as [string, string]] : []),
+    ...(m.nameNotApplied ? [['Name not applied', `${m.nameNotApplied} (the file keeps its own name)`] as [string, string]] : []),
+    ...linkRow({ appUrl: m.appUrl ?? undefined }),
+    ...(m.url ? [['URL', m.url] as [string, string]] : []),
+    ...(m.font ? [['Font', m.font.status === 'catalog' ? `${m.font.family} (already served, file not kept)` : `${m.font.family} (${m.font.status})`] as [string, string]] : []),
   ])
 }
 
@@ -60,7 +63,7 @@ function progressFor(name: string, total: number, write: (s: string) => void, re
 export async function uploadFile(
   client: ContentHero,
   file: string,
-  names: { name?: string; contentType?: string; resume?: string },
+  names: { name?: string; contentType?: string; resume?: string; fontRightsConfirmed?: boolean },
   write: (s: string) => void = (s) => void process.stderr.write(s),
 ): Promise<UploadedMedia> {
   let blob: Blob
@@ -78,6 +81,7 @@ export async function uploadFile(
       contentType: names.contentType ?? mimeForFile(file),
       // Kept at the server when it fails midway, so the printed `--resume` line below can finish it.
       abortOnFailure: false,
+      ...(names.fontRightsConfirmed ? { fontRightsConfirmed: true } : {}),
       ...(names.resume !== undefined ? { resume: names.resume } : {}),
       onProgress: (p) => progress.update(p),
     })
@@ -95,11 +99,12 @@ export async function uploadFile(
 export function registerUpload(program: Command): void {
   program
     .command('upload')
-    .description('Upload local files into your library as media (requires library:write)')
+    .description('Upload local files into your library as media, or font files into your fonts (requires library:write)')
     .argument('<files...>', 'paths of the local files')
     .option('--content-type <mime>', 'MIME type override, for one file (else inferred from the extension)')
     .option('--resume <outputId>', 'finish an upload that stopped midway, for one file: the same file, sending only the parts the store does not hold')
     .option('--name <name>', 'file name override, for one file (else the basename)')
+    .option('--confirm-font-rights', 'for font files (required for them): you confirm you have the right to use these fonts')
     .action(async (files: string[], opts: Record<string, unknown>, command: Command) => {
       if (files.length > 1 && opts.resume !== undefined) {
         throw new CliError('--resume goes with one file: the file the upload was begun with.', EXIT.USAGE)
@@ -111,7 +116,7 @@ export function registerUpload(program: Command): void {
       const results: UploadFileResult[] = []
       for (const file of files) {
         try {
-          const media = await uploadFile(client, file, { name: opts.name as string | undefined, contentType: opts.contentType as string | undefined, resume: opts.resume as string | undefined })
+          const media = await uploadFile(client, file, { name: opts.name as string | undefined, contentType: opts.contentType as string | undefined, resume: opts.resume as string | undefined, fontRightsConfirmed: opts.confirmFontRights === true })
           results.push({ file, media })
         } catch (err) {
           // One file alone fails the command with its own error, so its exit code says why.

@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { ARCHIVE_ASSET_TYPES, FAVORITE_ASSET_TYPES } from '@contenthero/sdk'
+import { ARCHIVE_ASSET_TYPES, DELETE_ASSET_TYPES, FAVORITE_ASSET_TYPES } from '@contenthero/sdk'
 import { buildProgram } from '../program.js'
 
 let server: Server
@@ -48,5 +48,20 @@ test('a hyphenated spelling is sent as the contract spells it', async () => {
 test('a type the contract does not declare is refused before any request', async () => {
   bodies.length = 0
   await assert.rejects(run('archive', 'channel', 'x1'))
+  assert.equal(bodies.length, 0)
+})
+
+test('delete sends every contract type with the confirm, hyphens accepted', async () => {
+  bodies.length = 0
+  for (const type of DELETE_ASSET_TYPES) await run('delete', type, 'x1', '--yes')
+  await run('delete', 'brand-kit', 'x1', '--yes')
+  assert.deepEqual(bodies.map((b) => b.assetType), [...DELETE_ASSET_TYPES, 'brand_kit'])
+  assert.ok(bodies.every((b) => b.confirm === true))
+})
+
+test('delete without --yes, or of a media file, is refused before any request', async () => {
+  bodies.length = 0
+  await assert.rejects(run('delete', 'project', 'x1'), /irreversible/)
+  await assert.rejects(run('delete', 'media', 'x1', '--yes'), /trash/)
   assert.equal(bodies.length, 0)
 })

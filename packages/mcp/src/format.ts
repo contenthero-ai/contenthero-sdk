@@ -37,7 +37,6 @@ import type {
   VoiceListResult,
   BrandKitListResult,
   FolderListResult,
-  KlingElementListResult,
   SpaceListResult,
   TagListResult,
   TrackedAccountListResult,
@@ -65,7 +64,6 @@ import type {
   ConnectedAccount,
   CostEstimate,
   CreateAvatarResult,
-  KlingElement,
   Template,
   TemplateSummary,
   TemplateListResult,
@@ -101,6 +99,7 @@ import type {
   ImportedMedia,
   LocalImportDetail,
   LocalImportEstimate,
+  UploadedFont,
   UploadedMedia,
   ModelInfo,
   PlatformSummary,
@@ -151,7 +150,10 @@ import type {
   CodeDiagnostic,
   BrandImportOutcome,
   AudioMapAnswer,
-  EvidenceSheet,} from '@contenthero/sdk'
+  EvidenceSheet,
+  DeleteAssetType,
+  DeleteResult,
+} from '@contenthero/sdk'
 import { describeLevels, type LevelsPart } from '@contenthero/sdk'
 import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderCredits, describeDeviceBlocked,describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
@@ -1181,13 +1183,21 @@ export function voiceResult(v: Voice): CallToolResult {
 }
 
 /** List of brand kits. */
-export function brandKitListResult({ brandKits: kits, nextCursor }: BrandKitListResult): CallToolResult {
-  if (!kits.length) return text('No brand kits found. Create one in the ContentHero app first.')
+/** An uploaded font in one line: what it can draw, and what stands in for it. */
+function uploadedFontLine(f: UploadedFont): string {
+  const italic = f.italicWeights.length ? `, italic ${f.italicWeights.join(' ')}` : ''
+  const missing = f.missingScripts.length ? `, cannot write ${f.missingScripts.join(' ')}` : ''
+  return `- ${f.family}: weights ${f.weights.join(' ') || 'none upright'}${italic}${missing}; similar font ${f.similarFont}`
+}
+
+export function brandKitListResult({ brandKits: kits, nextCursor, uploadedFonts = [] }: BrandKitListResult): CallToolResult {
+  const fonts = uploadedFonts.length ? [`${uploadedFonts.length} font(s) uploaded to the account:`, ...uploadedFonts.map(uploadedFontLine)] : []
+  if (!kits.length) return text(lines(['No brand kits found. Create one in the ContentHero app first.', ...fonts]))
   const rows = kits.map(
     (k) =>
       `- ${k.name} (${idOf(k)})${k.isDefault ? ' [default]' : ''}`,
   )
-  return text(lines([`${kits.length} brand kit(s):`, ...rows, moreLine(nextCursor)]))
+  return text(lines([`${kits.length} brand kit(s):`, ...rows, moreLine(nextCursor), ...fonts]))
 }
 
 /**
@@ -1327,6 +1337,23 @@ export function brandKnowledgeItemResult(item: BrandKnowledgeItem, verb = 'Added
     : item.status === 'failed' ? `It failed: ${item.failureReason ?? 'it could not be processed'}`
     : 'It is processing in the background; read its status with get_brand_knowledge before searching for it.'
   return withCharge(text(`${verb} knowledge item: "${item.title ?? '(untitled)'}" [${item.sourceType ?? 'unknown'}] (${idOf(item)}), status ${item.status}. ${status}`), charge)
+}
+
+/** What a delete leaves behind, said per kind; a kind with nothing to add has no sentence. */
+const AFTER_DELETE: Partial<Record<DeleteAssetType, string>> = {
+  export: 'The project is unchanged.',
+  template: 'Clips placed from it keep everything.',
+  folder: 'What was filed in it stays.',
+  space: 'Its stages went with it; the space had to be empty of cards.',
+  tag: 'It was removed from every item it was on.',
+  avatar: 'Its looks are retained and can be filed onto another avatar with update_avatar add_look.',
+  brand_kit: 'Its knowledge went with it; files in the media library stay.',
+}
+
+/** The confirmation of a permanent delete, by type and id. */
+export function deletedResult(r: DeleteResult): CallToolResult {
+  const after = AFTER_DELETE[r.assetType]
+  return text(`Deleted ${r.assetType} ${r.id}.${after ? ` ${after}` : ''}`)
 }
 
 /** The confirmation of a favorite or archive: the media item by its media id, anything else by type and id. */
@@ -1815,10 +1842,18 @@ export type MediaUploadOutcome = { fileName: string } & ({ upload: CreateUploadR
  * here, so a change of store or of part size needs no change in this prose.
  */
 export function mediaUploadsResult(outcomes: MediaUploadOutcome[]): CallToolResult {
-  const created = outcomes.flatMap((o) => ('upload' in o ? [o.upload] : []))
+  const created = outcomes.flatMap((o) => ('upload' in o && !o.upload.alreadyExisted ? [o.upload] : []))
+  const held = outcomes.filter((o) => 'upload' in o && o.upload.alreadyExisted).length
   const blocks = outcomes.flatMap((o, i) => {
     const label = `[${i + 1}] ${o.fileName}`
     if ('error' in o) return [`${label}: could not create its upload: ${o.error}`]
+    if (o.upload.alreadyExisted) {
+      const file = o.upload
+      return [
+        `${label}: already in your library (id ${file.outputId}): ${file.url}. Nothing to send or complete for it.` +
+          (file.nameNotApplied ? ` The new name "${file.nameNotApplied}" was not applied: the file keeps its own name.` : ''),
+      ]
+    }
     const { outputId, upload } = o.upload
     if (upload.mode === 'single') {
       // The headers are listed EXPLICITLY rather than described, because this instruction is executed by an
@@ -1835,7 +1870,7 @@ export function mediaUploadsResult(outcomes: MediaUploadOutcome[]): CallToolResu
       `${label} (id ${outputId}), multipart: ${upload.partCount} parts of ${upload.partSize} bytes each, the last one ending where the file ends. Parts can be signed until ${upload.expiresAt}.`,
     ]
   })
-  if (created.length === 0) return text(lines(['No upload was created.', ...blocks]), true)
+  if (created.length === 0) return text(lines(['No upload was created.', ...blocks]), held !== outcomes.length)
   const anyMultipart = created.some((c) => c.upload.mode === 'multipart')
   const skeleton = created.map((c) => (c.upload.mode === 'multipart' ? { outputId: c.outputId, parts: '[{ partNumber, etag }, ...]' } : { outputId: c.outputId }))
   return text(
@@ -1897,14 +1932,15 @@ export function uploadedMediaBatchResult(outcomes: UploadedMediaOutcome[]): Call
     `Media ready (${done.length === outcomes.length ? done.length : `${done.length} of ${outcomes.length}`}):`,
     ...outcomes.map((o, i) =>
       'media' in o
-        ? `[${i + 1}] ${o.media.fileName ? `${o.media.fileName}, ` : ''}${idOf({ id: o.media.outputId, appUrl: o.media.appUrl })}: ${o.media.url}`
+        ? `[${i + 1}] ${uploadedLine(o.media)}`
         : `[${i + 1}] ${o.outputId}: could not finalize: ${o.error}`,
     ),
-    done.length > 0 ? 'Reference each by outputId in generate_* or add_post_asset, or find it via list_media / get_media.' : null,
+    done.some((m) => !m.font) ? 'Reference each by outputId in generate_* or add_post_asset, or find it via list_media / get_media.' : null,
   ])
   if (done.length === 0) return text(prose, true)
   const tiles = done.flatMap((m) => {
-    const tile = libraryItemTile(m.outputId, m.url, m.contentType, m.appUrl, m.fileName)
+    if (m.url === null) return []
+    const tile = libraryItemTile(m.outputId, m.url, m.contentType, m.appUrl ?? undefined, m.fileName)
     return tile ? [tile] : []
   })
   if (tiles.length === 0) return text(prose)
@@ -1974,9 +2010,10 @@ export function importedMediaResult(r: ImportedMedia): CallToolResult {
       r.appUrl,
     ), r.charge)
   }
+  const kept = r.existing?.nameNotApplied ? ` The new name "${r.existing.nameNotApplied}" was not applied: the file keeps its own name.` : ''
   if (r.outputId) {
     return text(
-      `Already in your library (${idOf({ id: r.shortId || r.outputId, appUrl: r.appUrl })}): ${r.url}. Nothing was imported: these exact bytes are already there. Reference it by outputId as usual.`,
+      `Already in your library (${idOf({ id: r.shortId || r.outputId, appUrl: r.appUrl })}): ${r.url}. Nothing was imported: these exact bytes are already there. Reference it by outputId as usual.${kept}`,
     )
   }
   const what = r.existing?.role ? `a ${r.existing.role}` : 'an existing file'
@@ -2056,40 +2093,6 @@ export function accountResult(b: Account): CallToolResult {
   )
 }
 
-// -- Kling elements (Kling 3.0's reusable references) --------------------------
-
-/** List of the account's saved Kling elements. */
-export function klingElementListResult({ klingElements: items, nextCursor }: KlingElementListResult): CallToolResult {
-  if (!items.length) {
-    return text('No Kling elements. Create one with create_kling_element, then reference it in a Kling generation by klingElementId.')
-  }
-  const rows = items.map((e) => {
-    const media = e.inputVideoUrl ? '1 video' : `${e.inputUrls.length} image(s)`
-    return `- ${e.name} (${idOf(e)}) | ${e.category} | ${media}${e.description ? ` | ${e.description.slice(0, 60)}` : ''}`
-  })
-  return text(lines([`${items.length} Kling element(s):`, ...rows, moreLine(nextCursor)]))
-}
-
-/** Confirmation that a Kling element was deleted. */
-export function klingElementDeletedResult(id: string): CallToolResult {
-  return text(`Deleted Kling element ${id}.`)
-}
-
-/** One saved Kling element. */
-export function klingElementResult(e: KlingElement, verb?: string): CallToolResult {
-  if (verb) {
-    return text(`${verb} Kling element "${e.name}" (${idOf(e)}, ${e.category}). Reference it in a Kling generation via generate_video's klingElements [{ klingElementId: "${e.shortId || e.id}" }] and @${e.name} in the prompt.`)
-  }
-  return text(
-    lines([
-      `${e.name} (${idOf(e)}) | ${e.category}`,
-      e.description ? `description: ${e.description}` : null,
-      e.inputVideoUrl ? `video: ${e.inputVideoUrl}` : `images (${e.inputUrls.length}): ${e.inputUrls.join(', ')}`,
-      `Reference in a Kling prompt as @${e.name}; pass generate_video's klingElements [{ klingElementId: "${e.shortId || e.id}" }].`,
-    ]),
-  )
-}
-
 // -- templates (the editor's Elements) -----------------------------------------
 
 /** A template's own size: a share of the canvas on each axis, or the whole frame. */
@@ -2150,11 +2153,6 @@ export function templateResult(t: Template, verb?: string, warnings: string[] = 
       t.code ? `code:\n\`\`\`tsx\n${t.code}\n\`\`\`` : null,
     ]),
   )
-}
-
-/** Confirmation that a template was deleted. */
-export function templateDeletedResult(id: string): CallToolResult {
-  return text(`Deleted template ${id}. Clips placed from it keep everything.`)
 }
 
 // -- style libraries ------------------------------------------------------------
@@ -2566,11 +2564,6 @@ export function spaceListResult({ spaces, nextCursor }: SpaceListResult): CallTo
   return text(lines([`${spaces.length} space(s):`, ...rows, moreLine(nextCursor)]))
 }
 
-/** A deleted space. */
-export function spaceDeletedResult(id: string): CallToolResult {
-  return text(`Deleted space ${id}. Its stages went with it; the space had to be empty of cards.`)
-}
-
 /** One space. */
 export function spaceResult(s: Space): CallToolResult {
   const lines = [
@@ -2668,17 +2661,23 @@ export function postRemovedResult(r: { id: string }): CallToolResult {
 /** The account's tags. */
 export function tagListResult({ tags, nextCursor }: TagListResult): CallToolResult {
   if (!tags.length) return text('No tags yet. Create one with create_tag.')
-  return text(lines([`${tags.length} tag(s):`, ...tags.map((t) => `- ${t.name} (${idOf(t)})`), moreLine(nextCursor)]))
+  return text(lines([`${tags.length} tag(s):`, ...tags.map((t) => `- ${t.name} [${t.context}] (${idOf(t)})`), moreLine(nextCursor)]))
+}
+
+/** What a finished upload reads as: a font by the family it joined, anything else by its id and address. */
+function uploadedLine(m: UploadedMedia): string {
+  const name = m.fileName ? `${m.fileName}, ` : ''
+  if (m.font) {
+    return m.font.status === 'catalog'
+      ? `${name}ContentHero already serves ${m.font.family}, so the file was not kept: name it as it is.`
+      : `${name}font ${m.font.family} ${m.font.status === 'unchanged' ? 'was already in' : m.font.status === 'replaced' ? 'replaced a face in' : 'added to'} the account's fonts.`
+  }
+  return `${name}${idOf({ id: m.outputId, appUrl: m.appUrl ?? undefined })}: ${m.url}`
 }
 
 /** A created or renamed tag. */
 export function tagResult(t: Tag, verb = 'Tag'): CallToolResult {
-  return text(`${verb}: ${t.name} (${idOf(t)}).`)
-}
-
-/** Confirmation of a deleted tag. */
-export function tagDeletedResult(r: { id: string }): CallToolResult {
-  return text(`Tag deleted (${idOf(r)}). It was removed from all posts.`)
+  return text(`${verb}: ${t.name} [${t.context}] (${idOf(t)}).`)
 }
 
 /** The result of publishing a card's posts (one outcome per post). */
@@ -3610,16 +3609,6 @@ function mainTrackIdOf(p: ProjectDetail): string | null {
   const tracks = (p.state as { tracks?: Array<{ id?: unknown; isPrimary?: unknown }> } | undefined)?.tracks
   const main = tracks?.find((t) => t.isPrimary === true)
   return typeof main?.id === 'string' ? main.id : null
-}
-
-/** Confirmation of a permanent delete. */
-export function projectDeletedResult(projectId: string): CallToolResult {
-  return text(`Permanently deleted project ${projectId}. This cannot be undone.`)
-}
-
-/** delete_export's answer: the export is gone for good, and the project it came from is unchanged. */
-export function exportDeletedResult(exportId: string): CallToolResult {
-  return text(`Permanently deleted export ${exportId}. This cannot be undone; the project is unchanged.`)
 }
 
 /**

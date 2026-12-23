@@ -103,7 +103,7 @@ test('brand-kit exposes its verbs, with sections folded into update', () => {
 
 test('avatar is a full CRUD surface and voice only saves what exists', () => {
   // Voice creation (cloning, design) stays in the app: `voice save` adds an existing voice and nothing else writes.
-  assert.deepEqual(subcommands('avatar').sort(), ['create', 'delete', 'get', 'list', 'look', 'sheet', 'update'])
+  assert.deepEqual(subcommands('avatar').sort(), ['create', 'get', 'list', 'look', 'sheet', 'update'])
   assert.deepEqual(subcommands('voice').sort(), ['get', 'list', 'save'])
 })
 
@@ -323,7 +323,7 @@ test('the old command names are gone', () => {
   for (const group of ['schema', 'project transcript', 'project edit', 'post']) {
     assert.equal(isRunnable(find(group)!), false, `${group} runs on its own`)
   }
-  for (const current of ['view', 'status', 'export', 'export get', 'export list', 'project transcript get', 'project edit undo', 'project edit redo', 'project version update', 'tag delete', 'post publish', 'schema get']) {
+  for (const current of ['view', 'status', 'export', 'export get', 'export list', 'project transcript get', 'project edit undo', 'project edit redo', 'project version update', 'delete', 'post publish', 'schema get']) {
     assert.ok(find(current) && isRunnable(find(current)!), current)
   }
 })

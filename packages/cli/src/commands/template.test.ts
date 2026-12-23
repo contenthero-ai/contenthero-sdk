@@ -62,13 +62,11 @@ test('template list sends its filters as the API reads them', async () => {
   assert.equal(seen.length, 0)
 })
 
-test('template get, update and delete address one template by id; update sends the version read', async () => {
+test('template get and update address one template by id; update sends the version read', async () => {
   assert.equal(`${(await run('template', 'get', ROW.id)).path}`, `/api/v1/templates/${ROW.id}`)
   const updated = await run('template', 'update', ROW.id, '--props', '{"title":"Bye"}', '--expected-version', '3', '--tag', 'name', '--tag', 'intro')
   assert.equal(`${updated.method} ${updated.path}`, `PATCH /api/v1/templates/${ROW.id}`)
   assert.deepEqual(updated.body, { props: { title: 'Bye' }, tags: ['name', 'intro'], expectedVersion: 3 })
-  const deleted = await run('template', 'delete', ROW.id)
-  assert.equal(`${deleted.method} ${deleted.path}`, `DELETE /api/v1/templates/${ROW.id}`)
 })
 
 test('template create saves from a placed item, from a copy, or from fields with code read from a file', async () => {

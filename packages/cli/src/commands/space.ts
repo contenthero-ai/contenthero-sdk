@@ -18,7 +18,6 @@ import { makeClient } from '../context.js'
 import { emit, table, displayId, clip, withMore } from '../output.js'
 import { cropFlag, cropFrom, withPageFlags, withSortFlags } from '../args.js'
 
-
 export function registerSpace(program: Command): void {
   const space = program
     .command('space')
@@ -129,14 +128,4 @@ export function registerSpace(program: Command): void {
         emit(s, ctx, (d: Space) => `Updated space ${d.name} (${d.id})`)
       },
     )
-
-  space
-    .command('delete')
-    .description('Delete an EMPTY space. The server refuses one that still holds cards, naming the count')
-    .argument('<id>', 'space id')
-    .action(async (id: string, _opts: Record<string, unknown>, command: Command) => {
-      const { client, ctx } = makeClient(command)
-      await client.deleteSpace(id)
-      emit({ id }, ctx, () => `Deleted space ${id}`)
-    })
 }

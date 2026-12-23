@@ -40,27 +40,24 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   {
     slug: 'media',
     title: 'Media',
-    blurb: 'The library: browse, search, import, upload and download the media an account owns, favorite, archive or share any item, and read and write comment threads on a project or card. import also brings a deck in as a new canvas project.',
+    blurb: 'The library: browse, search, import, upload and download the media an account owns, favorite, archive, delete or share any item, and read and write comment threads on a project or card. import also brings a deck in as a new canvas project.',
     tools: [
       'list_media', 'get_media', 'show_media', 'search_media', 'import', 'download',
       'create_upload', 'sign_upload_parts', 'complete_upload',
-      'list_folders', 'get_folder', 'create_folder', 'update_folder', 'delete_folder',
-      'update_media', 'favorite', 'archive', 'trash', 'share',
+      'list_folders', 'get_folder', 'create_folder', 'update_folder',
+      'update_media', 'favorite', 'archive', 'delete', 'trash', 'share',
       'list_comments', 'comment',
       'list_app_items', 'get_app_item', 'create_app_item', 'update_app_item',
     ],
   },
   {
     slug: 'characters',
-    title: 'Avatars, voices and Kling elements',
+    title: 'Avatars and voices',
     blurb:
-      'The identity layer: avatars with their looks, the voices they speak with, and the Kling elements that keep a character, location or prop consistent across Kling generations.',
-    // Kling elements moved here from the editor group on 2026-10-04: they are reference identity for generation, like
-    // an avatar, and nothing to do with the editor's Elements panel (templates).
+      'The identity layer: avatars with their looks, and the voices they speak with.',
     tools: [
-      'list_avatars', 'get_avatar', 'create_avatar', 'update_avatar', 'delete_avatar',
+      'list_avatars', 'get_avatar', 'create_avatar', 'update_avatar',
       'list_voices', 'get_voice', 'save_voice',
-      'list_kling_elements', 'get_kling_element', 'create_kling_element', 'update_kling_element', 'delete_kling_element',
     ],
   },
   {
@@ -72,10 +69,10 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     // POST is now a CARD; what used to be a DESTINATION is now a POST, one per platform on
     // a card. `publish_post` survived both and takes a cardId.
     tools: [
-      'list_spaces', 'get_space', 'create_space', 'update_space', 'delete_space',
+      'list_spaces', 'get_space', 'create_space', 'update_space',
       'list_stages', 'create_stage', 'update_stage', 'delete_stage',
       'list_cards', 'get_card', 'create_card', 'update_card',
-      'list_tags', 'create_tag', 'update_tag', 'delete_tag',
+      'list_tags', 'create_tag', 'update_tag',
       'publish_post', 'list_connected_accounts', 'get_connected_account',
     ],
   },
@@ -94,12 +91,12 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     title: 'Editor and canvas',
     blurb: 'Projects, their timelines and canvases, the templates you place on them, the style libraries they pin, and exports.',
     tools: [
-      'list_projects', 'get_project', 'create_project', 'update_project', 'duplicate_project', 'delete_project',
-      'export', 'get_export', 'list_exports', 'delete_export',
+      'list_projects', 'get_project', 'create_project', 'update_project', 'duplicate_project',
+      'export', 'get_export', 'list_exports',
       'list_project_versions', 'create_project_version', 'restore_project_version', 'update_project_version',
       'delete_project_version', 'undo_project_edit', 'redo_project_edit',
       'update_timeline', 'update_canvas', 'get_transcript',
-      'list_templates', 'get_template', 'create_template', 'update_template', 'delete_template',
+      'list_templates', 'get_template', 'create_template', 'update_template',
       'list_style_libraries', 'get_style_library', 'create_style_library', 'update_style_library',
     ],
   },

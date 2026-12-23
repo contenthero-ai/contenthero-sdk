@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking:** the four Kling element tools are removed, and `delete` no longer takes `kling_element`. `generate_video` still takes `klingElements`, inline or saved by id.
+- Breaking: one `delete` tool (`assetType`, `id`, `confirm: true`) replaces `delete_project`, `delete_export`, `delete_template`, `delete_folder`, `delete_space`, `delete_tag`, `delete_avatar` and `delete_kling_element`, and also deletes a brand kit.
+
+## 0.4.69
+
+- `list_brand_kits` answers every font the account uploaded and `get_brand_kit` the ones that kit uses, both as `uploadedFonts`; font files upload through `create_upload` and `complete_upload` with `fontRightsConfirmed`.
+
 - `export` and `import`: when a status read fails after the job started, the answer is the job's id and how to follow it, never a retry that would make a second one.
 - `list_exports` lists exports saved on your computer, with the path.
 

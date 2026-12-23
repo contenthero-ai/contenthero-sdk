@@ -15,9 +15,12 @@
  * parts still missing are ever signed.
  */
 
+import { createSHA256 } from 'hash-wasm'
 import { ContentHeroError, UploadFailedError } from './errors.js'
 import type {
   AbortUploadResult,
+  BegunUpload,
+  HeldUpload,
   CompletedUploadPart,
   CreateUploadInput,
   CreateUploadResult,
@@ -59,6 +62,18 @@ export function sizeOf(data: UploadData): number {
   return data instanceof Blob ? data.size : data.byteLength
 }
 
+/** The SHA-256 of the data, read in pieces so a large file is never held whole in memory. */
+export async function sha256Of(data: UploadData): Promise<string> {
+  const hash = (await createSHA256()).init()
+  if (data instanceof Blob) {
+    const reader = data.stream().getReader()
+    for (let part = await reader.read(); !part.done; part = await reader.read()) hash.update(part.value)
+  } else {
+    hash.update(sliceOf(data, 0, data.byteLength) as Uint8Array)
+  }
+  return hash.digest('hex')
+}
+
 /** The bytes from `start` up to `end`, without copying where the input allows it. */
 function sliceOf(data: UploadData, start: number, end: number): BodyInit {
   if (data instanceof Blob) return data.slice(start, end)
@@ -68,10 +83,11 @@ function sliceOf(data: UploadData, start: number, end: number): BodyInit {
 
 /** Read the answer of beginning an upload: the output id and the one target the bytes go to. */
 export function readCreateUpload(raw: unknown): CreateUploadResult {
-  const answer = (raw ?? {}) as { outputId?: string; upload?: UploadTarget }
+  const answer = (raw ?? {}) as { outputId?: string; upload?: UploadTarget; alreadyExisted?: boolean }
   if (typeof answer.outputId !== 'string') {
     throw new ContentHeroError('The server answered a new upload without an output id. Try again, and if it keeps failing contact support.')
   }
+  if (answer.alreadyExisted === true) return answer as HeldUpload
   if (!answer.upload) {
     throw new ContentHeroError('The server answered a new upload without a target for its bytes. Try again, and if it keeps failing contact support.')
   }
@@ -129,7 +145,7 @@ export async function runUpload(deps: UploadDeps, data: UploadData, opts: Upload
     }
   }
 
-  let session: CreateUploadResult
+  let session: BegunUpload
   const done = new Map<number, string>()
   if (opts.resume !== undefined) {
     // The server's own record of the stored parts is the truth; this client holds nothing between runs. A refusal here
@@ -156,7 +172,12 @@ export async function runUpload(deps: UploadDeps, data: UploadData, opts: Upload
     const upload: MultipartUploadTarget = { mode: 'multipart', partSize, partCount, expiresAt: '' }
     session = { outputId: opts.resume, upload }
   } else {
-    session = await deps.createUpload({ fileName: opts.fileName, contentType: opts.contentType, sizeBytes: totalBytes })
+    const sha256 = await sha256Of(data)
+    signal?.throwIfAborted()
+    const begun = await deps.createUpload({ fileName: opts.fileName, contentType: opts.contentType, sizeBytes: totalBytes, sha256 })
+    // Already in the account: the answer is the file itself, and nothing is sent.
+    if (begun.alreadyExisted) return begun
+    session = begun
   }
   const { outputId, upload } = session
   let uploadedBytes = 0

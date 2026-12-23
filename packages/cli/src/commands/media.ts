@@ -34,6 +34,8 @@ import {
   type MediaListResult,
   type SearchMediaPage,
   type SortOrder,
+  type TagMatch,
+  TAG_MATCHES,
 } from '@contenthero/sdk'
 import { makeClient } from '../context.js'
 import { costRows, emit, keyValues, table, linkRow, displayId, withMore, clip } from '../output.js'
@@ -54,6 +56,13 @@ type Origin = (typeof ORIGINS)[number]
 const GET_SOURCES: MediaSource[] = ['creations', 'uploads', 'stock']
 const SEARCH_KINDS: MediaKind[] = ['image', 'video', 'audio']
 
+function tagMatchOf(value: unknown): TagMatch | undefined {
+  if (value !== undefined && !(TAG_MATCHES as readonly unknown[]).includes(value)) {
+    throw new CliError(`Invalid --tag-match "${value}". Expected one of: ${TAG_MATCHES.join(', ')}.`, EXIT.USAGE)
+  }
+  return value as TagMatch | undefined
+}
+
 export function registerMedia(program: Command): void {
   const media = program.command('media').description("Browse the account's studio outputs")
 
@@ -72,7 +81,8 @@ export function registerMedia(program: Command): void {
       .option('--origin <origin>', `creations only: filter by what the generation is: ${ORIGINS.join(', ')}`)
       .option('--favorite', 'only favorited files')
       .option('--archived', 'only archived files')
-      .option('--tags <names>', 'only files carrying any of these tags (comma-separated names, from tag list)', toList),
+      .option('--tags <names>', 'only files carrying these media tags (comma-separated names, from tag list --context media)', toList)
+      .option('--tag-match <match>', `with --tags: ${TAG_MATCHES.join(' or ')} of them (default any)`),
   ), LIST_SORTS.media)
     .option('--small-copies', 'give each image its small copy, where the library keeps one: for drawing images small, never for downloading, delivering or showing large')
     .action(async (opts: Record<string, unknown>, command: Command) => {
@@ -118,6 +128,7 @@ export function registerMedia(program: Command): void {
         favorited: opts.favorite ? true : undefined,
         archived: opts.archived ? true : undefined,
         tags: opts.tags as string[] | undefined,
+        tagMatch: tagMatchOf(opts.tagMatch),
         limit: opts.limit as number | undefined,
         cursor: opts.cursor as string | undefined,
         folder: opts.folder as string | undefined,
@@ -179,7 +190,8 @@ export function registerMedia(program: Command): void {
       .description('Semantically search your library (creations, uploads, stock, brand) by describing the content')
       .argument('<query>', 'natural-language description of the media to find')
       .option('--kinds <kinds>', `restrict to media kinds (comma-separated): ${SEARCH_KINDS.join(', ')}`, toList)
-      .option('--tags <names>', 'only media carrying any of these tags (comma-separated names, from tag list)', toList),
+      .option('--tags <names>', 'only media carrying these media tags (comma-separated names, from tag list --context media)', toList)
+      .option('--tag-match <match>', `with --tags: ${TAG_MATCHES.join(' or ')} of them (default any)`),
   )
     .option('--small-copies', 'give each image its small copy, where the library keeps one: for drawing images small, never for downloading, delivering or showing large')
     .action(async (query: string, opts: Record<string, unknown>, command: Command) => {
@@ -195,6 +207,7 @@ export function registerMedia(program: Command): void {
       const page = await client.searchMedia(query, {
         kinds: kinds as MediaKind[] | undefined,
         tags: opts.tags as string[] | undefined,
+        tagMatch: tagMatchOf(opts.tagMatch),
         limit: opts.limit as number | undefined,
         cursor: opts.cursor as string | undefined,
         smallCopies: opts.smallCopies ? true : undefined,
@@ -221,11 +234,11 @@ export function registerMedia(program: Command): void {
 
   media
     .command('update')
-    .description("Rename, describe or tag a media item. --name and --description change a stored file (an empty --description clears it), never a generated output or a stock item; --tags sets any item's whole set of tags (empty removes them all)")
+    .description("Rename, describe or tag a media item. --name renames any stored file, generated outputs included; --description describes one that is not a generated output (empty clears it); neither on a stock item. --tags sets any item's whole set of tags (empty removes them all)")
     .argument('<id>', 'media id, as `media list` prints it')
     .option('--name <name>', 'the new name for the file')
     .option('--description <text>', 'a description of the file')
-    .option('--tags <names>', "the item's whole set of tags (comma-separated names, from tag list); an empty value removes them all", toList)
+    .option('--tags <names>', "the item's whole set of tags (comma-separated names, from tag list --context media); an empty value removes them all", toList)
     .action(async (id: string, opts: Record<string, unknown>, command: Command) => {
       if (opts.name === undefined && opts.description === undefined && opts.tags === undefined) {
         throw new CliError('Pass --name, --description or --tags.', EXIT.USAGE)

@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+- **Breaking:** `listKlingElements`, `getKlingElement`, `createKlingElement`, `updateKlingElement` and their types are removed, and `delete` no longer takes `kling_element`. Saved Kling elements are managed in Studio; `references.klingElements` still takes one by id, or inline.
+- Breaking: `delete({ assetType, id, confirm: true })` permanently deletes a brand kit, project, export, template, folder, space, tag, avatar or Kling element, and replaces `deleteProject`, `deleteExport`, `deleteTemplate`, `deleteFolder`, `deleteSpace`, `deleteTag`, `deleteAvatar` and `deleteKlingElement`. `DELETE_ASSET_TYPES` lists the kinds.
+
+## 0.4.67
+
+- `uploadedFonts` on `listBrandKits` (every font the account uploaded) and on `getBrandKit` (the ones that kit uses). `upload` and `completeUpload` take `fontRightsConfirmed` for a font file, which joins the account's fonts and answers `font`; its `url` and `appUrl` are null.
+
+## 0.4.66
+
 - `exportProjectAndWait` and `exportAppItemAndWait`: when reading the export's status fails, they throw `GenerationInterruptedError` with the export's id (`pendingJob(err)`), so a running export is followed and not started twice.
 - `ProjectExport` carries `location`, `savedPath` and `computer` for an export saved on your computer. `listExports` now lists those.
+- A brand kit's `typography` takes and returns `titleWeight`, `bodyWeight` and `otherFonts`. `fontsToReview` names each font we do not have, with similar ones. A weight the font lacks is refused.
 
 ## 0.4.65
 

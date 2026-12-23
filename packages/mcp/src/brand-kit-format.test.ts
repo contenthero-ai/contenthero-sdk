@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { BrandKit, BrandKitAccount } from '@contenthero/sdk'
-import { brandKitResult } from './format.js'
+import { brandKitListResult, brandKitResult } from './format.js'
 
 /**
  * The full get_brand_kit read shows linked accounts as an AI needs them. A kit linked to 68 inspiration accounts
@@ -81,4 +81,12 @@ test('suggestion conflicts preserve current state for the model and structured c
   assert.equal(result.isError, true)
   assert.match((result.content[0] as { text: string }).text, /Concurrent body/)
   assert.deepEqual(result.structuredContent, { error: 'Suggestion changed', code: 'brand_kit_suggestion_conflict', conflict })
+})
+
+test('a kit read carries its uploaded fonts, and the list names every uploaded font', () => {
+  const font = { family: 'Acme Sans', weights: [400, 700], italicWeights: [], missingScripts: [], similarFont: 'Inter' }
+  const read = brandKitResult({ ...kit, uploadedFonts: [font] }).content[0] as { text: string }
+  assert.deepEqual(JSON.parse(read.text.slice(read.text.indexOf('{'))).uploadedFonts, [font])
+  const list = brandKitListResult({ brandKits: [], nextCursor: null, uploadedFonts: [font] }).content[0] as { text: string }
+  assert.match(list.text, /Acme Sans: weights 400 700; similar font Inter/)
 })

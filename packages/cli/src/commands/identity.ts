@@ -159,18 +159,6 @@ export function registerIdentity(program: Command): void {
       emit(result, ctx, () => `Updated ${result.avatar.name} (${result.avatar.id}).`)
     })
 
-  avatar
-    .command('delete')
-    .description('Delete an avatar (its looks survive and can be filed onto another avatar)')
-    .argument('<id>', 'the avatar id')
-    .action(async (id: string, _opts, command: Command) => {
-      const { client, ctx } = makeClient(command)
-      const result = await client.deleteAvatar(id)
-      emit(result, ctx, () =>
-        `Deleted avatar ${id}. Its looks are retained; file them onto another avatar with \`contenthero avatar look add\`.`,
-      )
-    })
-
   // `look` is a sub-group rather than more flags on `update`, because adding and removing a look are
   // their own verbs with their own arguments. The MCP folds them into update_avatar ops because an
   // agent benefits from one round trip; a human at a shell benefits from a name that says what it does.

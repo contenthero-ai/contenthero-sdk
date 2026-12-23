@@ -88,6 +88,7 @@ function generationHuman(g: Generation): string {
   if (g.alreadyExisted) {
     pairs.push(['Already in your account', g.alreadyExisted.outputId ?? g.alreadyExisted.objectName])
     pairs.push(['URL', g.alreadyExisted.url])
+    if (g.alreadyExisted.nameNotApplied) pairs.push(['Name not applied', `${g.alreadyExisted.nameNotApplied} (the file keeps its own name)`])
   }
   for (const o of g.outputs ?? []) pairs.push([o.mediaId, o.url ?? o.status])
   // What it was made FROM, in the words the MCP and Studio use.

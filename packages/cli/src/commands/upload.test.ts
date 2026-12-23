@@ -93,7 +93,7 @@ const api = () => seen.filter((s) => !s.path.startsWith('/store/')).map((s) => `
 test('upload of a small file begins with its size and type, sends one PUT and completes with no body', async () => {
   await run('upload', fileWith('x.txt', 'abc'))
   assert.deepEqual(api(), ['POST /api/v1/media/uploads', 'POST /api/v1/media/uploads/o-single/complete'])
-  assert.deepEqual(seen[0]!.body, { fileName: 'x.txt', contentType: 'text/plain', sizeBytes: 3 })
+  assert.deepEqual(seen[0]!.body, { fileName: 'x.txt', contentType: 'text/plain', sizeBytes: 3, sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' })
   assert.equal(seen.find((s) => s.path === '/store/single')!.bytes, 3)
   assert.equal(seen.at(-1)!.body, null)
 })
@@ -107,7 +107,7 @@ test('upload of a larger file signs and sends every part, then completes with th
 
 test('--name and --content-type override what is read from the file', async () => {
   await run('upload', fileWith('x.bin', 'abc'), '--name', 'renamed.txt', '--content-type', 'text/plain')
-  assert.deepEqual(seen[0]!.body, { fileName: 'renamed.txt', contentType: 'text/plain', sizeBytes: 3 })
+  assert.deepEqual(seen[0]!.body, { fileName: 'renamed.txt', contentType: 'text/plain', sizeBytes: 3, sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' })
 })
 
 test('--name with several files is refused before anything is sent', async () => {

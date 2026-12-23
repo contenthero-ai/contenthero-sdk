@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+- **Breaking:** the `kling-element` command group is removed, and `delete` no longer takes it. `--kling-element <id>` and `--inline-kling-element` stay.
+- Breaking: `contenthero delete <assetType> <id> --yes` replaces `project delete`, `export delete`, `template delete`, `folder delete`, `space delete`, `tag delete`, `avatar delete` and `kling-element delete`, and also deletes a brand kit.
+
+## 0.3.58
+
+- `brand-kit list` also lists the fonts the account uploaded, `brand-kit get` the ones that kit uses, and `upload --confirm-font-rights` uploads font files.
+
+## 0.3.57
+
 - `export`, `app export` and `import --local-path`: when a status read fails after the job started, the job's id is printed, and the exit code says it is still running.
 - `export list` lists exports saved on your computer, with the path, and `export get` prints that path.
+- `brand-kit create` and `brand-kit update` take `--title-weight`, `--body-weight` and `--other-font`.
 
 ## 0.3.56
 

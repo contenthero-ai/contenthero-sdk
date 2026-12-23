@@ -142,12 +142,10 @@ import {
   type UploadedMediaOutcome,
   tagListResult,
   tagResult,
-  tagDeletedResult,
   modelListResult,
   modelResult,
   platformListResult,
   platformResult,
-  klingElementListResult,
   templateListResult,
   styleLibraryListResult,
   commentListResult,
@@ -160,9 +158,6 @@ import {
   styleLibraryResult,
   styleLibraryWrittenResult,
   templateResult,
-  templateDeletedResult,
-  klingElementResult,
-  klingElementDeletedResult,
   errorResult,
   generationBatchResult,
   jobStatusesResult,
@@ -176,7 +171,6 @@ import {
   stageListResult,
   stageResult,
   stageDeletedResult,
-  spaceDeletedResult,
   spaceListResult,
   spaceResult,
   cardListResult,
@@ -184,6 +178,7 @@ import {
   postSummaryResult,
   publishResult,
   statusActionResult,
+  deletedResult,
   editorOpsResult,
   codeGuideResult,
   effectListResult,
@@ -193,8 +188,6 @@ import {
   viewResult,
   projectListResult,
   projectCreatedResult,
-  projectDeletedResult,
-  exportDeletedResult,
   projectSummaryResult,
   projectVersionListResult,
   projectVersionSavedResult,
@@ -1539,22 +1532,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     },
   )
 
-  // -- delete_avatar --------------------------------------------------------
-  tool(
-    'delete_avatar',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        await client.deleteAvatar(args.avatarId)
-        return text(
-          `Avatar ${args.avatarId} deleted. Its looks are retained and can be filed onto another avatar with update_avatar add_look.`,
-        )
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
   // -- list_voices ----------------------------------------------------------
   tool(
     'list_voices',
@@ -1811,6 +1788,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
             origin: args.origin,
             favorited: args.favorited,
             archived: args.archived,
+            tags: args.tags,
+            tagMatch: args.tagMatch,
             folder: args.folder,
             path: args.path,
             computer: args.computer,
@@ -1834,7 +1813,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         return mediaSearchResult(
-          await client.searchMedia(args.query, { kinds: args.kinds, limit: args.limit, cursor: args.cursor, smallCopies: args.smallCopies }),
+          await client.searchMedia(args.query, { kinds: args.kinds, tags: args.tags, tagMatch: args.tagMatch, limit: args.limit, cursor: args.cursor, smallCopies: args.smallCopies }),
         )
       } catch (err) {
         return errorResult(err)
@@ -1908,14 +1887,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     },
   )
 
-  tool(
-    'delete_folder',
-    async (args, extra) => {
-      try { await (await getClient(extra)).deleteFolder(args.folderId); return text(`Deleted folder ${args.folderId}.`) } catch (err) { return errorResult(err) }
-    },
-  )
-
-
   // -- get_media ------------------------------------------------------------
   tool(
     'get_media',
@@ -1971,8 +1942,8 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        const item = await client.updateMedia(args.mediaId, { name: args.name, description: args.description })
-        const lines = [`Updated ${item.mediaId}.`, `Name: ${item.name ?? ''}`, `Description: ${item.description ?? ''}`]
+        const item = await client.updateMedia(args.mediaId, { name: args.name, description: args.description, tags: args.tags })
+        const lines = [`Updated ${item.mediaId}.`, `Name: ${item.name ?? ''}`, `Description: ${item.description ?? ''}`, `Tags: ${item.tags.join(', ')}`]
         return text(lines.join('\n'))
       } catch (err) {
         return errorResult(err)
@@ -2063,9 +2034,9 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         const outcomes = await Promise.all(
-          args.uploads.map(async ({ outputId, parts }): Promise<UploadedMediaOutcome> => {
+          args.uploads.map(async ({ outputId, parts, fontRightsConfirmed }): Promise<UploadedMediaOutcome> => {
             try {
-              return { outputId, media: await client.completeUpload(outputId, parts) }
+              return { outputId, media: await client.completeUpload(outputId, parts, { fontRightsConfirmed }) }
             } catch (err) {
               return { outputId, error: err instanceof Error ? err.message : String(err) }
             }
@@ -2231,91 +2202,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
 
 
 
-  /**
-   * ⚠️ KLING ELEMENTS, NEVER BARE "ELEMENTS" (agreed 2026-10-04). Until then these five were `list_elements` and its
-   * family, filed in the editor group, so an agent read them as the editor's Elements panel (templates), an
-   * unrelated thing. The old tool names were removed in the same release rather than aliased: agents read the tool
-   * list on every connection, as with `get_schema`. Only names code calls (REST, SDK, CLI, generate_video's inputs)
-   * keep their old spelling for one window.
-   */
-  // -- list_kling_elements --------------------------------------------------
-  tool(
-    'list_kling_elements',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        return klingElementListResult(await client.listKlingElements({ limit: args.limit, cursor: args.cursor }))
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  // -- get_kling_element ----------------------------------------------------
-  tool(
-    'get_kling_element',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        return klingElementResult(await client.getKlingElement(args.klingElementId))
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  // -- create_kling_element -------------------------------------------------
-  tool(
-    'create_kling_element',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        return klingElementResult(
-          await client.createKlingElement({
-            name: args.name,
-            description: args.description,
-            category: args.category,
-            images: args.images,
-            video: args.video,
-          }),
-          'Created',
-        )
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  // -- update_kling_element -------------------------------------------------
-  tool(
-    'update_kling_element',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        return klingElementResult(
-          await client.updateKlingElement(args.klingElementId, { name: args.name, description: args.description, category: args.category }),
-          'Updated',
-        )
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  // -- delete_kling_element -------------------------------------------------
-  tool(
-    'delete_kling_element',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        await client.deleteKlingElement(args.klingElementId)
-        return klingElementDeletedResult(args.klingElementId)
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
   // -- get_status -----------------------------------------------------------
   tool(
     'get_status',
@@ -2466,20 +2352,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     },
   )
 
-  // -- delete_space ---------------------------------------------------------
-  tool(
-    'delete_space',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        await client.deleteSpace(args.spaceId)
-        return spaceDeletedResult(args.spaceId)
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
   // -- list_stages -------------------------------------------------
   tool(
     'list_stages',
@@ -2620,7 +2492,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        return tagListResult(await client.listTags({ limit: args.limit, cursor: args.cursor }))
+        return tagListResult(await client.listTags({ context: args.context, limit: args.limit, cursor: args.cursor }))
       } catch (err) {
         return errorResult(err)
       }
@@ -2633,7 +2505,7 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     async (args, extra) => {
       try {
         const client = await getClient(extra)
-        return tagResult(await client.createTag(args.name), 'Created')
+        return tagResult(await client.createTag(args.name, { context: args.context }), 'Created')
       } catch (err) {
         return errorResult(err)
       }
@@ -2647,19 +2519,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
       try {
         const client = await getClient(extra)
         return tagResult(await client.updateTag(args.tagId, args.name), 'Renamed')
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  // -- delete_tag -----------------------------------------------------------
-  tool(
-    'delete_tag',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        return tagDeletedResult(await client.deleteTag(args.tagId))
       } catch (err) {
         return errorResult(err)
       }
@@ -2918,6 +2777,20 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
     },
   )
 
+  // -- delete ---------------------------------------------------------------
+  tool(
+    'delete',
+    async (args, extra) => {
+      try {
+        const client = await getClient(extra)
+        const { assetType, id, confirm } = args
+        return deletedResult(await client.delete({ assetType, id, confirm }))
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
   // -- trash ----------------------------------------------------------------
   tool(
     'trash',
@@ -3152,32 +3025,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
 
 
   tool(
-    'delete_project',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        await client.deleteProject(args.projectId)
-        return projectDeletedResult(args.projectId)
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  tool(
-    'delete_export',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        await client.deleteExport(args.exportId)
-        return exportDeletedResult(args.exportId)
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  tool(
     'update_project',
     async (args, extra) => {
       try {
@@ -3400,20 +3247,6 @@ export function registerTools(server: McpServer, opts: RegisterToolsOptions): vo
         const { templateId, expectedVersion, ...fields } = args
         const written = await client.updateTemplate(templateId, fields, { expectedVersion })
         return templateResult(written.template, 'Updated', written.warnings)
-      } catch (err) {
-        return errorResult(err)
-      }
-    },
-  )
-
-  // -- delete_template ------------------------------------------------------
-  tool(
-    'delete_template',
-    async (args, extra) => {
-      try {
-        const client = await getClient(extra)
-        await client.deleteTemplate(args.templateId)
-        return templateDeletedResult(args.templateId)
       } catch (err) {
         return errorResult(err)
       }

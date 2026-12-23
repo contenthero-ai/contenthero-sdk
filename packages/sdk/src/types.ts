@@ -28,6 +28,7 @@ import {
   COMMENT_ACTIONS,
   COMMENT_ANCHOR_TARGETS,
   COMMENT_ASSET_TYPES,
+  DELETE_ASSET_TYPES,
   COMMENT_SORTS,
   COMMENT_STATUSES,
   CONTENT_SCOPES,
@@ -42,6 +43,8 @@ import {
   LOGO_COLOR_MODES,
   LOGO_LAYOUTS,
   MEDIA_KINDS,
+  TAG_CONTEXT_KEYS,
+  TAG_MATCHES,
   MEDIA_LIST_SOURCES,
   MEDIA_LIST_TYPES,
   MEDIA_SORTS,
@@ -118,7 +121,7 @@ export interface ReferenceVoice {
 /**
  * A Kling element in a generation: a named group of reference images, addressable
  * in the prompt as @name (Kling 3.0). Provide EITHER a saved Kling element by
- * `klingElementId`, OR define one inline with `name` + `images`.
+ * `klingElementId` (the id copied in the app), OR define one inline with `name` + `images` (not saved).
  */
 export interface ReferenceKlingElement {
   /** Reference a saved Kling element by id (resolves to its name + images). */
@@ -133,48 +136,6 @@ export interface ReferenceKlingElement {
   video?: string
   /** Inline: an audio file the subject speaks with (URL or output id); for a subject made of images, on models that take it. */
   voice?: string
-}
-
-/**
- * A saved Kling element in the account's library (the persistent form): Kling 3.0's reusable reference for a
- * character, location or prop. Named `KlingElement` since 2026-10-04, because "element" alone also names the
- * editor's Elements panel; `Element` stays as an alias so no import breaks.
- */
-export interface KlingElement {
-  id: string
-  /** The item's 8-character public id, used in app links and shown to people; `id` stays the UUID. */
-  shortId: string
-  /** This item in the app: open it in the browser. Built from the id alone: the API path on the app host. */
-  appUrl: string
-  name: string
-  /** 'auto' | 'character' | 'location' | 'prop'. */
-  category: string
-  description: string | null
-  /** The Kling element's supporting image URLs. */
-  inputUrls: string[]
-  /** A single supporting video URL (alternative to images), if any. */
-  inputVideoUrl: string | null
-  /** A representative image/video URL for previews. */
-  previewUrl: string
-  createdAt: string
-  updatedAt?: string
-}
-
-/** Result of `listKlingElements`: a page of the account's saved Kling elements, newest first. */
-export interface KlingElementListResult extends Paged {
-  klingElements: KlingElement[]
-}
-
-/** Create a Kling element from 2-4 images (or 1 video). Inputs may be URLs or output-id tokens. */
-export interface CreateKlingElementRequest {
-  name: string
-  description: string
-  /** 'auto' | 'character' | 'location' | 'prop' (default 'auto'). */
-  category?: string
-  /** 2-4 image URLs or output-id tokens (one of images/video is required). */
-  images?: string[]
-  /** A single video URL or output-id token (alternative to images). */
-  video?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -1610,6 +1571,8 @@ export interface ListBrandKitsOptions extends PageOptions {
 /** Result of `listBrandKits`: a page of the account's brand kits, default first. */
 export interface BrandKitListResult extends Paged {
   brandKits: BrandKitSummary[]
+  /** On the first page: every font the account uploaded, whichever kit uses it. */
+  uploadedFonts?: UploadedFont[]
 }
 
 /** A brand/inspiration account linked to a brand kit. */
@@ -1843,6 +1806,8 @@ export interface BrandKit extends BrandKitSummary {
   brandColors: BrandColor[]
   /** The kit's fonts; null when none is set. */
   typography: BrandTypography | null
+  /** On a read of the whole kit: the uploaded fonts its typography names. Every one of the account's is on `listBrandKits`. */
+  uploadedFonts?: UploadedFont[]
   socialAccounts: BrandKitSocialAccount[]
   /** The kit's other brand media, in the kit's order. */
   assets: BrandKitAsset[]
@@ -1967,10 +1932,24 @@ export interface BrandColor {
   role?: BrandColorRole
 }
 
-/** A kit's fonts, by family name. A font that is not set is absent. */
+/** A kit's fonts, by family name. A field that is not set is absent. */
 export interface BrandTypography {
   titleFont?: string
   bodyFont?: string
+  /** 100 to 900. */
+  titleWeight?: number
+  bodyWeight?: number
+  otherFonts?: string[]
+  /** Fonts the site or a caller asked for that we do not have, until one is chosen. */
+  fontsToReview?: BrandFontToReview[]
+}
+
+/** A role holding a similar font in place of one we do not have. */
+export interface BrandFontToReview {
+  role: 'title' | 'body'
+  original: string
+  /** Three similar families, the one the kit holds first. */
+  similar: string[]
 }
 
 /** Identity fields writable via `updateBrandKit` (allow-listed server-side). */
@@ -1987,7 +1966,13 @@ export interface UpdateBrandKitInput {
    * The fonts. MERGES: a font left out keeps its value, `null` or `''` clears that font, and `typography: null`
    * clears both, so setting the title font alone keeps the body font.
    */
-  typography?: { titleFont?: string | null; bodyFont?: string | null } | null
+  typography?: {
+    titleFont?: string | null
+    bodyFont?: string | null
+    titleWeight?: number | null
+    bodyWeight?: number | null
+    otherFonts?: string[] | null
+  } | null
   /**
    * Brand media. A patch REPLACES the list, so pass the whole set; `[]` clears it. These are reconciled into
    * `brand_kit_assets` rather than written as columns, which is why they are not simple fields.
@@ -2284,11 +2269,11 @@ export interface MediaRegion {
  * an empty `description` clears it. At least one is required.
  */
 export interface UpdateMediaInput {
-  /** The name the library shows and downloads save under. */
+  /** The name the library shows and downloads save under. Any stored file, generated outputs included. */
   name?: string
   /** Free text about the file. An empty string clears it. */
   description?: string
-  /** The item's whole set of tags, by name; an empty list removes them all. Any media item can be tagged. */
+  /** The item's whole set of media tags, by name; an empty list removes them all. Any media item can be tagged. */
   tags?: string[]
 }
 
@@ -2442,8 +2427,10 @@ export interface ListMediaOptions extends PageOptions, SortOptions<MediaSort> {
   favorited?: boolean
   /** When true, only archived files. */
   archived?: boolean
-  /** Only files carrying any of these tags, by name. Not for stock or computer. */
+  /** Only files carrying these media tags, by name: any of them, or all with `tagMatch`. Not for stock or computer. */
   tags?: string[]
+  /** `any` (the default) or `all` of `tags`. */
+  tagMatch?: TagMatch
   /** Computer only: the `ref` of a listed folder, to read what is inside it. With neither `folder` nor `path`, the folders the user shared with agents are listed. */
   folder?: string
   /** Computer only: a folder on the computer by path (`~` is the home folder), read after the app asks its person when nothing they allowed covers it. Never with `folder`. */
@@ -2518,8 +2505,10 @@ export interface SearchMediaResult {
 export interface SearchMediaOptions extends PageOptions {
   /** Restrict results to these media kinds. Omit to search all kinds. */
   kinds?: MediaKind[]
-  /** Restrict results to media carrying any of these tags, by name. */
+  /** Restrict results to media carrying these media tags, by name: any of them, or all with `tagMatch`. */
   tags?: string[]
+  /** `any` (the default) or `all` of `tags`. */
+  tagMatch?: TagMatch
   /** Give each image its `smallUrl`: the smallest copy the library keeps, for drawing it small. */
   smallCopies?: boolean
 }
@@ -2664,6 +2653,8 @@ export interface CreateUploadInput {
   fileName: string
   contentType: string
   sizeBytes: number
+  /** The SHA-256 of the file's bytes, hex. Bytes the account already holds are then answered without an upload. */
+  sha256?: string
 }
 
 /** One PUT of the whole file to `url`, with exactly these headers. */
@@ -2691,10 +2682,20 @@ export interface MultipartUploadTarget {
 export type UploadTarget = SingleUploadTarget | MultipartUploadTarget
 
 /** A begun upload: the output id the finished media will have, and the target its bytes go to. */
-export interface CreateUploadResult {
+export interface BegunUpload {
   outputId: string
   upload: UploadTarget
+  alreadyExisted?: never
 }
+
+/** The account already holds these exact bytes: the file that has them, with nothing to send or complete. */
+export interface HeldUpload extends UploadedMedia {
+  alreadyExisted: true
+  upload?: never
+}
+
+/** What beginning an upload answers. `HeldUpload` only when `sha256` was sent. */
+export type CreateUploadResult = BegunUpload | HeldUpload
 
 /** One part's upload target: PUT the part's bytes to `url` with exactly these headers, and keep the ETag of the answer. */
 export interface SignedUploadPart {
@@ -2754,6 +2755,8 @@ export interface UploadOptions {
    * Give the same file. The upload must have been kept: set `abortOnFailure: false` on the first run.
    */
   resume?: string
+  /** A font file only, and required for one: the person confirmed they have the right to use it. */
+  fontRightsConfirmed?: boolean
   /** Abort the session at the server when the upload fails for good (default true). False keeps it, so `resume` can carry on. */
   abortOnFailure?: boolean
   /** Parts sent at once (default: the client's own bound). */
@@ -2830,6 +2833,8 @@ export interface ImportDuplicate {
   objectName: string
   role: string | null
   ownedBy: string | null
+  /** The name asked for, when the held file already has a name a person gave and keeps it. */
+  nameNotApplied?: string
 }
 
 /** A finalized upload/import: a first-class media output (referenceable by outputId). */
@@ -2837,11 +2842,18 @@ export interface UploadedMedia {
   outputId: string
   /** The name the file was uploaded with, as the library shows it. Absent from older servers. */
   fileName?: string | null
+  /** The account already held these exact bytes, and this names the file that has them: nothing was uploaded. */
+  alreadyExisted?: true
+  /** With `alreadyExisted`: the name sent, when the held file already has one a person gave and keeps it. */
+  nameNotApplied?: string
   /** The upload's 8-character public id, used in app links and shown to people; `outputId` stays the UUID. */
   shortId: string
-  url: string
+  /** Null for a font: its file has no address. */
+  url: string | null
   /** Where the upload opens in the app. */
-  appUrl: string
+  appUrl: string | null
+  /** A font file only: the family it joined. `catalog` means ContentHero already serves it: name it as it is. */
+  font?: { family: string; status: 'added' | 'replaced' | 'unchanged' | 'catalog' }
   /**
    * What the bytes ARE: `'image' | 'video' | 'audio' | 'document'`.
    *
@@ -2876,7 +2888,7 @@ export interface ImportedMedia {
   /** True when nothing was created because the account already held these exact bytes. NOT an error. */
   alreadyExisted: boolean
   /** What the bytes already ARE, when `alreadyExisted`, so a caller can say which thing rather than "duplicate". */
-  existing?: { objectName: string; role: string | null; ownedBy: string | null }
+  existing?: { objectName: string; role: string | null; ownedBy: string | null; nameNotApplied?: string }
   /**
    * What the bytes ARE: `'image' | 'video' | 'audio' | 'document'`.
    *
@@ -3239,8 +3251,34 @@ export interface Tag {
   /** This item in the app: open it in the browser. Built from the id alone: the API path on the app host. */
   appUrl: string
   name: string
+  /** Where the tag is used: cards and posts, or media items. */
+  context: TagContext
   isDefault: boolean
   isSystem: boolean
+}
+
+/** Where a tag is used. The same name in two contexts is two separate tags. */
+export type TagContext = (typeof TAG_CONTEXT_KEYS)[number]
+
+/** How a filter with several tags reads: any of them, or all of them. */
+export type TagMatch = (typeof TAG_MATCHES)[number]
+
+/** Options for listTags. */
+export interface ListTagsOptions extends PageOptions {
+  /** Only one context's tags. Omit for all. */
+  context?: TagContext
+}
+
+/** One uploaded font: what it can draw. Its files have no address. */
+export interface UploadedFont {
+  family: string
+  /** Upright weights. */
+  weights: number[]
+  italicWeights: number[]
+  /** Scripts some face of it cannot write. */
+  missingScripts: string[]
+  /** The catalog font that stands in where this one may not travel. */
+  similarFont: string
 }
 
 /** Result of `listTags`: a page of the account's tags, by name. */
@@ -4488,6 +4526,25 @@ export type ArchiveInput = {
   id: string
   /** Defaults to true. Pass false to restore. */
   archived?: boolean
+}
+
+/** The asset types that can be permanently deleted. */
+export type DeleteAssetType = (typeof DELETE_ASSET_TYPES)[number]
+
+/** The target of a `delete` call. `confirm: true` is required: the delete is permanent. */
+export type DeleteInput = {
+  assetType: DeleteAssetType
+  id: string
+  confirm: true
+}
+
+export interface DeleteResult {
+  deleted: true
+  assetType: DeleteAssetType
+  /** The deleted item's UUID (a template's id). */
+  id: string
+  /** Said when something survives the delete (an avatar's looks). */
+  message?: string
 }
 
 /** A media file to move to the Trash, or to restore from it. */

@@ -250,9 +250,9 @@ const CASES: Case[] = [
 
 /**
  * Tools that name get_status without starting or following a job of their own: a listing names every job it lists the
- * same way, and delete_export sends a caller whose export is still running to wait for it first.
+ * same way, and delete sends a caller whose export is still running to wait for it first.
  */
-const READS_ONLY: readonly string[] = ['list_exports', 'delete_export']
+const READS_ONLY: readonly string[] = ['list_exports', 'delete']
 
 for (const c of CASES) {
   for (const path of c.paths) {

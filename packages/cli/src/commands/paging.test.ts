@@ -63,7 +63,6 @@ const PAGED = [
   ['avatar', 'list'],
   ['voice', 'list'],
   ['brand-kit', 'list'],
-  ['kling-element', 'list'],
   ['connected-account', 'list'],
   ['tracked-account', 'list'],
   ['stage', 'list'],

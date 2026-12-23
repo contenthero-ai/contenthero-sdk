@@ -18,6 +18,7 @@ import type {
   BrandKitSectionsRead,
   BrandKitListResult,
   BrandKitSummaryRead,
+  UploadedFont,
   BrandKnowledgeDetail,
   BrandKnowledgeItem,
   BrandKnowledgeListResult,
@@ -100,6 +101,9 @@ function identityOptions(cmd: Command, mode: 'create' | 'update'): Command {
     )
     .option('--title-font <family>', `the font family for titles${mode === 'update' ? '; none clears it' : ''}`)
     .option('--body-font <family>', `the font family for body text${mode === 'update' ? '; none clears it' : ''}`)
+    .option('--title-weight <100-900>', `the font weight for titles${mode === 'update' ? '; none clears it' : ''}`)
+    .option('--body-weight <100-900>', `the font weight for body text${mode === 'update' ? '; none clears it' : ''}`)
+    .option('--other-font <family>', `another font family of the brand. Repeatable${mode === 'update' ? `${replaces}; --other-font none clears them` : ''}`, collect)
 }
 
 /** `--color` values as palette entries: hex, then an optional role, then an optional name (which may hold ':'). */
@@ -116,10 +120,18 @@ export function colorRefs(refs: string[] | undefined): BrandColor[] | undefined 
   })
 }
 
-/** `--title-font` / `--body-font` as a fonts write: only the fonts named, `none` as null. The server merges it. */
+/** The font flags as a fonts write: only the fields named, `none` as null. The server merges it. */
 export function typographyRefs(opts: Record<string, unknown>): UpdateBrandKitInput['typography'] {
   const font = (value: unknown) => (value === undefined ? undefined : isClear(value) ? null : String(value))
-  const fonts = compact({ titleFont: font(opts.titleFont), bodyFont: font(opts.bodyFont) })
+  const weight = (value: unknown) => (value === undefined ? undefined : isClear(value) ? null : Number(value))
+  const others = opts.otherFont as string[] | undefined
+  const fonts = compact({
+    titleFont: font(opts.titleFont),
+    bodyFont: font(opts.bodyFont),
+    titleWeight: weight(opts.titleWeight),
+    bodyWeight: weight(opts.bodyWeight),
+    otherFonts: !others?.length ? undefined : others.length === 1 && isClear(others[0]) ? [] : others,
+  })
   return Object.keys(fonts).length > 0 ? fonts : undefined
 }
 
@@ -177,13 +189,20 @@ function importRows(started: BrandImportOutcome, kit: { id: string; shortId?: st
   ]
 }
 
+function uploadedFontsHuman(fonts: UploadedFont[]): string {
+  return table(
+    ['FAMILY', 'WEIGHTS', 'ITALIC', 'CANNOT WRITE', 'SIMILAR FONT'],
+    fonts.map((f) => [f.family, f.weights.join(' '), f.italicWeights.join(' '), f.missingScripts.join(' '), f.similarFont]),
+  )
+}
+
 export function registerBrandKit(program: Command): void {
   const brandKit = program.command('brand-kit').description('Brand kits (brand identity documents)')
 
   withPageFlags(
     brandKit
       .command('list')
-      .description('List the account\'s brand kits (default first; excludes archived unless --archived)')
+      .description('List the account\'s brand kits (default first; excludes archived unless --archived) and its uploaded fonts')
       .option('--favorite', 'only favorited brand kits')
       .option('--archived', 'only archived brand kits (default excludes archived)'),
   )
@@ -207,7 +226,7 @@ export function registerBrandKit(program: Command): void {
             ]),
           ),
           p.nextCursor,
-        ),
+        ) + (p.uploadedFonts?.length ? `\n\nUploaded fonts\n${uploadedFontsHuman(p.uploadedFonts)}` : ''),
       )
     })
 
@@ -265,6 +284,7 @@ export function registerBrandKit(program: Command): void {
           ['Brand accounts', k.brandAccounts.length],
           ['Inspiration accounts', k.inspirationAccounts.length],
           ['Knowledge items', k.knowledge.length],
+          ...(k.uploadedFonts?.length ? [['Uploaded fonts', k.uploadedFonts.map((f) => `${f.family} (${[...f.weights, ...f.italicWeights.map((w) => `${w} italic`)].join(', ')})`).join('; ')] as [string, string]] : []),
           ...(k.suggestions?.length ? [['Open suggestions', JSON.stringify(k.suggestions)] as [string, string]] : []),
           ...(k.accountsLinkReport?.kept.length
             ? [['Accounts kept as they were', `${k.accountsLinkReport.kept.length} (already tracked as the other kind)`] as [string, string]]

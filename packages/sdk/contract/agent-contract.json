@@ -1707,7 +1707,7 @@
             "type": "array"
           },
           "klingElements": {
-            "description": "Kling elements, each a saved one ({ klingElementId }) or inline ({ name, description, images }), addressed in the prompt as @name. Only on models that take them (get_model promptReferences, named_tag scheme); get_model gives the naming rules and whether startFrame is required or refused beside them.",
+            "description": "Kling elements, addressed in the prompt as @name. Each is inline ({ name, description, images }), 2-4 images or one video, used in this call and not saved, or a saved one ({ klingElementId }), by the id a person copies in the app. Only on models that take them (get_model promptReferences, named_tag scheme); get_model gives the naming rules and whether startFrame is required or refused beside them.",
             "items": {
               "additionalProperties": false,
               "properties": {
@@ -1716,14 +1716,14 @@
                   "type": "string"
                 },
                 "images": {
-                  "description": "Inline element: image URLs or output ids.",
+                  "description": "Inline element: 2-4 image URLs or output ids.",
                   "items": {
                     "type": "string"
                   },
                   "type": "array"
                 },
                 "klingElementId": {
-                  "description": "A saved element (list_kling_elements / create_kling_element); resolves to its name and images.",
+                  "description": "A saved element, by the id a person copies for it in the app; resolves to its name, description and images or video.",
                   "type": "string"
                 },
                 "name": {
@@ -2996,8 +2996,16 @@
             ],
             "type": "string"
           },
+          "tagMatch": {
+            "description": "With tags: 'any' (the default) for files carrying at least one of them, 'all' for files carrying every one.",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "type": "string"
+          },
           "tags": {
-            "description": "Only files carrying any of these tags, by name (from list_tags). Not for stock or computer.",
+            "description": "Only files carrying these media tags, by name (from list_tags). Not for stock or computer.",
             "items": {
               "type": "string"
             },
@@ -3238,8 +3246,16 @@
             "description": "Link each image's small copy (where kept) instead of the file, for drawing many small images. Never for downloading, delivering or showing large.",
             "type": "boolean"
           },
+          "tagMatch": {
+            "description": "With tags: 'any' (the default) for media carrying at least one of them, 'all' for media carrying every one.",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "type": "string"
+          },
           "tags": {
-            "description": "Only media carrying any of these tags, by name (from list_tags).",
+            "description": "Only media carrying these media tags, by name (from list_tags).",
             "items": {
               "type": "string"
             },
@@ -3367,7 +3383,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Begin uploading local files as library media. Answers an upload target per file: a temporary write permission, not a media address. Single target: PUT the whole file to its url with exactly its headers. Multipart target: sign the parts (of the stated size) with sign_upload_parts, PUT each to its url and keep the ETag header of the answer. Then call complete_upload once for the batch. Use the outputId in generate_*, in add_brand_knowledge, and on a card via update_card. Accepts images, video, audio, documents, JSON data files and 3D models (.glb, or a self-contained .gltf with inline data: URIs). For a file already at a public address, use import. Requires the library:write scope."
+        "mcp": "Begin uploading local files as library media. Answers an upload target per file: a temporary write permission, not a media address. Single target: PUT the whole file to its url with exactly its headers. Multipart target: sign the parts (of the stated size) with sign_upload_parts, PUT each to its url and keep the ETag header of the answer. Then call complete_upload once for the batch. Use the outputId in generate_*, in add_brand_knowledge, and on a card via update_card. Accepts images, video, audio, documents, JSON data files, 3D models (.glb, or a self-contained .gltf with inline data: URIs) and font files (TTF, OTF, WOFF, WOFF2; contentType font/ttf, font/otf, font/woff or font/woff2), which join the account's fonts and not the library. For a file already at a public address, use import. Give each file's sha256 when you can read its bytes: a file the account already holds answers alreadyExisted with its outputId, and there is nothing to send or complete for it. Requires the library:write scope."
       },
       "effect": "create",
       "group": "media",
@@ -3387,6 +3403,11 @@
                 "fileName": {
                   "description": "The file name, used for its extension.",
                   "minLength": 1,
+                  "type": "string"
+                },
+                "sha256": {
+                  "description": "The SHA-256 of the file's bytes, in hex. When the account already holds these bytes, nothing is uploaded and the answer names the file that has them.",
+                  "pattern": "^[0-9a-fA-F]{64}$",
                   "type": "string"
                 },
                 "sizeBytes": {
@@ -3470,7 +3491,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Finish uploads once their bytes were sent; finish a batch together so the person sees one card. Publishes each file and answers its outputId and URL. Finishing twice answers the same media. A malformed .glb or JSON file, or a .gltf that points at separate files, is refused and not kept. Requires the library:write scope."
+        "mcp": "Finish uploads once their bytes were sent; finish a batch together so the person sees one card. Publishes each file and answers its outputId and URL. Finishing twice answers the same media. A malformed .glb or JSON file, or a .gltf that points at separate files, is refused and not kept. A font file needs fontRightsConfirmed: true, which states that the person confirmed they have the right to use it: set it only on their confirmation. It answers the family it joined, or says ContentHero already serves that family, so name it as it is. A kit uses it once its typography names that family (update_brand_kit). Requires the library:write scope."
       },
       "effect": "create",
       "group": "media",
@@ -3482,6 +3503,10 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "fontRightsConfirmed": {
+                  "description": "Font files only, and required for one: true states that the person confirmed they have the right to use this font.",
+                  "type": "boolean"
+                },
                 "outputId": {
                   "description": "The file's outputId from create_upload.",
                   "type": "string"
@@ -4059,42 +4084,13 @@
     },
     {
       "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Delete one of the account's folders and everything nested under it. Only the structure goes: the media and entities inside are pointers and are never deleted. Confirm intent before deleting a folder that contains items."
-      },
-      "effect": "destructive",
-      "group": "media",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "folderId": {
-            "description": "The folder id (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "folderId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_folder",
-      "scopes": [],
-      "title": "Delete Folder"
-    },
-    {
-      "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Rename, describe or tag a media item. Pass name, description, tags or several (none is refused). Name and description change only stored files, not a generated output or a stock item; an empty description clears it. Tags work on any media item: the list given replaces the item's tags. Returns the file as get_media reads it. Requires the library:write scope."
+        "mcp": "Rename, describe or tag a media item. Pass name, description, tags or several (none is refused). A name can be set on any file in the library, generated outputs included, and a description only on one that is not a generated output; neither on a stock item. An empty description clears it. Tags work on any media item: the list given replaces the item's tags. Returns the file as get_media reads it. Requires the library:write scope."
       },
       "effect": "update",
       "group": "media",
@@ -4114,7 +4110,7 @@
             "type": "string"
           },
           "tags": {
-            "description": "The item's whole set of tags, by name; an empty list removes them all. Every name must already exist (create_tag).",
+            "description": "The item's whole set of tags, by name; an empty list removes them all. Every name must already exist as a media tag (create_tag with context media).",
             "items": {
               "type": "string"
             },
@@ -4237,6 +4233,68 @@
         "favorites:write"
       ],
       "title": "Archive"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": {
+        "inApp": "PERMANENTLY delete a space or a folder by assetType + id. A space holding cards is refused: to get it out of the way, archive it instead. A folder takes its subfolders, what was filed in them stays. Confirm with the user before deleting anything that holds items.",
+        "mcp": "PERMANENTLY delete an item by assetType + id (brand_kit, project, export, template, folder, space, tag, avatar). Where an item can be archived instead, archive is the reversible choice. A project goes with its history and saved versions, its exports and uploaded media stay. An export goes with its file and share page, and a running one is refused: wait with get_status (kind export). A brand_kit goes with its knowledge, media library files stay. A template leaves placed clips as they are. A folder takes its subfolders, what was filed in them stays. A space holding cards is refused. A tag leaves every item it was on. An avatar's looks survive and can be moved to another avatar. Requires confirm: true and the kind's write scope: brand:write (brand_kit), editor:write (project, export, template), library:write (folder, media tag), planner:write (space, planner tag) or studio:write (avatar)."
+      },
+      "effect": "destructive",
+      "group": "media",
+      "inApp": {
+        "narrow": {
+          "assetType": {
+            "reason": "The chat deletes only the two kinds it could before; the other kinds are deleted by the user in the app.",
+            "values": [
+              "space",
+              "folder"
+            ]
+          }
+        }
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "assetType": {
+            "description": "The kind of item.",
+            "enum": [
+              "brand_kit",
+              "project",
+              "export",
+              "template",
+              "folder",
+              "space",
+              "tag",
+              "avatar"
+            ],
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Must be true: the delete is permanent.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The item's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetType",
+          "confirm",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "delete",
+      "scopes": [],
+      "title": "Delete"
     },
     {
       "annotations": {
@@ -5194,35 +5252,6 @@
     },
     {
       "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Delete an avatar (soft). Its LOOKS SURVIVE as library images that update_avatar's add_look can file onto another avatar, so move any worth keeping. Use it to retire a duplicate or abandoned character."
-      },
-      "effect": "destructive",
-      "group": "characters",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "avatarId": {
-            "description": "The avatar id from list_avatars (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "avatarId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_avatar",
-      "scopes": [],
-      "title": "Delete Avatar"
-    },
-    {
-      "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
@@ -5421,198 +5450,6 @@
         "library:write"
       ],
       "title": "Save Voice"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": true
-      },
-      "description": {
-        "mcp": "List saved Kling elements: Kling 3.0's reference for one character, location or prop (2-4 images or one video under a name) that keeps it consistent across Kling video generations. Use one in generate_video's klingElements by klingElementId, and as @name in the prompt."
-      },
-      "effect": "read",
-      "group": "characters",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "description": "The previous page's cursor.",
-            "type": "string"
-          },
-          "limit": {
-            "description": "How many to return.",
-            "maximum": 100,
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "name": "list_kling_elements",
-      "scopes": [],
-      "title": "List Kling Elements"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": true
-      },
-      "description": {
-        "mcp": "Get one saved Kling element: name, category, description and images."
-      },
-      "effect": "read",
-      "group": "characters",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "klingElementId": {
-            "description": "The Kling element id (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "klingElementId"
-        ],
-        "type": "object"
-      },
-      "name": "get_kling_element",
-      "scopes": [],
-      "title": "Get Kling Element"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Create a Kling element from images or a video of one character, location or prop, to keep it consistent across Kling 3.0 video generations. Output-id tokens work, so you can generate the angle shots first. Use it in generate_video's klingElements [{ klingElementId }]."
-      },
-      "effect": "create",
-      "group": "characters",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "category": {
-            "description": "Default 'auto'.",
-            "enum": [
-              "auto",
-              "character",
-              "location",
-              "prop"
-            ],
-            "type": "string"
-          },
-          "description": {
-            "description": "What it represents.",
-            "type": "string"
-          },
-          "images": {
-            "description": "2-4 image URLs or output-id tokens.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "name": {
-            "description": "Used in the prompt as @name.",
-            "type": "string"
-          },
-          "video": {
-            "description": "One video URL or output-id token, instead of images.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "description",
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "create_kling_element",
-      "scopes": [],
-      "title": "Create Kling Element"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Update a saved Kling element's name, description, or category."
-      },
-      "effect": "update",
-      "group": "characters",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "category": {
-            "description": "'auto' lets the server classify it from the image.",
-            "enum": [
-              "auto",
-              "character",
-              "location",
-              "prop"
-            ],
-            "type": "string"
-          },
-          "description": {
-            "description": "What it is, in words; makes it findable later.",
-            "type": "string"
-          },
-          "klingElementId": {
-            "description": "The Kling element id (short id or UUID).",
-            "type": "string"
-          },
-          "name": {
-            "description": "New name.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "klingElementId"
-        ],
-        "type": "object"
-      },
-      "name": "update_kling_element",
-      "scopes": [],
-      "title": "Update Kling Element"
-    },
-    {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Permanently delete a saved Kling element. Videos already made with it are unaffected."
-      },
-      "effect": "destructive",
-      "group": "characters",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "klingElementId": {
-            "description": "The Kling element id (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "klingElementId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_kling_element",
-      "scopes": [],
-      "title": "Delete Kling Element"
     },
     {
       "annotations": {
@@ -5913,37 +5750,6 @@
         "planner:write"
       ],
       "title": "Update Space"
-    },
-    {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Delete a space. REFUSED while it holds cards (the count is named), because the delete cascades to them with their covers, captions, posts and schedules. To get it out of the way, archive it instead. Requires the planner:write scope."
-      },
-      "effect": "destructive",
-      "group": "planner",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "spaceId": {
-            "description": "The space id (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "spaceId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_space",
-      "scopes": [
-        "planner:write"
-      ],
-      "title": "Delete Space"
     },
     {
       "annotations": {
@@ -6746,13 +6552,21 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List the account's tags. A tag is a lowercase name, shared by posts and media: set a post's tags with `tags` on create_card / update_card, a media item's with `tags` on update_media."
+        "mcp": "List the account's tags. A tag is a lowercase name in one context: planner (cards and posts, set with `tags` on create_card / update_card) or media (media items, set with `tags` on update_media). The same name in both contexts is two separate tags. Pass context to read one."
       },
       "effect": "read",
       "group": "planner",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "context": {
+            "description": "Only one context's tags: 'planner' (cards and posts) or 'media' (media items). Omit for all.",
+            "enum": [
+              "planner",
+              "media"
+            ],
+            "type": "string"
+          },
           "cursor": {
             "description": "The previous page's cursor.",
             "type": "string"
@@ -6778,13 +6592,21 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Create a tag (the name is lowercased); apply it with `tags` on create_card / update_card / update_media. Requires the planner:write scope."
+        "mcp": "Create a tag in a context (the name is lowercased); apply it with `tags` on create_card / update_card (planner) or update_media (media). Reuse a tag that means the same thing; add one when no tag describes the item. A planner tag requires the planner:write scope, a media tag library:write."
       },
       "effect": "create",
       "group": "planner",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "context": {
+            "description": "Where the tag is used: 'planner' (the default: cards and posts) or 'media' (media items).",
+            "enum": [
+              "planner",
+              "media"
+            ],
+            "type": "string"
+          },
           "name": {
             "description": "The tag name.",
             "type": "string"
@@ -6809,7 +6631,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Rename a tag; its assignments are kept. To detach it from one post or media item, set that item's `tags` without it (update_card, update_media). Requires the planner:write scope."
+        "mcp": "Rename a tag; its assignments are kept. To detach it from one post or media item, set that item's `tags` without it (update_card, update_media). A planner tag requires the planner:write scope, a media tag library:write."
       },
       "effect": "update",
       "group": "planner",
@@ -6836,37 +6658,6 @@
         "planner:write"
       ],
       "title": "Update Tag"
-    },
-    {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "DESTROY a tag, removing it from every post and media item it was on. To detach it from one only, set that item's `tags` without it (update_card, update_media). Requires the planner:write scope."
-      },
-      "effect": "destructive",
-      "group": "planner",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "tagId": {
-            "description": "The tag id from list_tags (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tagId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_tag",
-      "scopes": [
-        "planner:write"
-      ],
-      "title": "Delete Tag"
     },
     {
       "annotations": {
@@ -6983,7 +6774,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "List the account's brand kits, default first. get_brand_kit gives one kit's full brand context for writing on-brand content."
+        "mcp": "List the account's brand kits, default first, and every font the account uploaded (uploadedFonts), whichever kit uses it. get_brand_kit gives one kit's full brand context for writing on-brand content."
       },
       "effect": "read",
       "group": "brand",
@@ -7023,7 +6814,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Get one brand kit: named sections, each a Markdown document, plus visual identity. Read detail:'summary' FIRST (each section's key, role, version, length and headings, no bodies), then just the sections you need with keys, roles or tabs (combined with AND), plus history:true for earlier versions. With neither you get the whole kit: sections, logos, colors, typography, linked brand and inspiration accounts, and a knowledge summary. A section is addressed by its stable key; its role is the same in every kit, whatever the user named it. Every read includes open suggestions (id, target, sectionId, proposed, current, currentVersion, createdAt). Pass a section's version as expectedVersion to update_brand_kit."
+        "mcp": "Get one brand kit: named sections, each a Markdown document, plus visual identity. Read detail:'summary' FIRST (each section's key, role, version, length and headings, no bodies), then just the sections you need with keys, roles or tabs (combined with AND), plus history:true for earlier versions. With neither you get the whole kit: sections, logos, colors, typography, linked brand and inspiration accounts, a knowledge summary, and uploadedFonts: the uploaded fonts this kit uses, each with its upright and italic weights, the scripts it cannot write, and the similar font that stands in where it may not travel. A section is addressed by its stable key; its role is the same in every kit, whatever the user named it. Every read includes open suggestions (id, target, sectionId, proposed, current, currentVersion, createdAt). Pass a section's version as expectedVersion to update_brand_kit."
       },
       "effect": "read",
       "group": "brand",
@@ -7354,7 +7145,7 @@
           },
           "typography": {
             "additionalProperties": false,
-            "description": "{ titleFont?, bodyFont? }.",
+            "description": "{ titleFont?, bodyFont?, titleWeight?, bodyWeight?, otherFonts? }. A title or body font we do not have is replaced by a similar one and listed in fontsToReview.",
             "properties": {
               "bodyFont": {
                 "description": "Body font family. null or '' clears it.",
@@ -7363,12 +7154,52 @@
                   "null"
                 ]
               },
+              "bodyWeight": {
+                "anyOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Body font weight, 100 to 900. null clears it."
+              },
+              "otherFonts": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The kit's other font families, at most 8. REPLACES the list; [] or null clears it."
+              },
               "titleFont": {
                 "description": "Title font family. null or '' clears it.",
                 "type": [
                   "string",
                   "null"
                 ]
+              },
+              "titleWeight": {
+                "anyOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Title font weight, 100 to 900. null clears it."
               }
             },
             "type": "object"
@@ -7760,12 +7591,52 @@
                       "null"
                     ]
                   },
+                  "bodyWeight": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Body font weight, 100 to 900. null clears it."
+                  },
+                  "otherFonts": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The kit's other font families, at most 8. REPLACES the list; [] or null clears it."
+                  },
                   "titleFont": {
                     "description": "Title font family. null or '' clears it.",
                     "type": [
                       "string",
                       "null"
                     ]
+                  },
+                  "titleWeight": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Title font weight, 100 to 900. null clears it."
                   }
                 },
                 "type": "object"
@@ -7774,7 +7645,7 @@
                 "type": "null"
               }
             ],
-            "description": "{ titleFont?, bodyFont? }. MERGES: a font left out keeps its value; null clears both."
+            "description": "{ titleFont?, bodyFont?, titleWeight?, bodyWeight?, otherFonts? }. MERGES: a field left out keeps its value; null clears all. A title or body font we do not have is replaced by a similar one and listed in fontsToReview; sending a font we have settles it."
           },
           "websiteUrls": {
             "description": "Primary first. REPLACES the list; [] clears it. Stored only: pass extract to import from them.",
@@ -8515,43 +8386,6 @@
     },
     {
       "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "PERMANENTLY delete a project, with its edit history and saved versions (its exports and uploaded media stay in the library). Irreversible: to hide it reversibly, use archive. Requires confirm: true and the editor:write scope."
-      },
-      "effect": "destructive",
-      "group": "editor",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "confirm": {
-            "const": true,
-            "description": "Must be true: the delete is permanent.",
-            "type": "boolean"
-          },
-          "projectId": {
-            "description": "Project id (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "confirm",
-          "projectId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_project",
-      "scopes": [
-        "editor:write"
-      ],
-      "title": "Delete Project"
-    },
-    {
-      "annotations": {
         "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false,
@@ -8757,43 +8591,6 @@
         "editor:read"
       ],
       "title": "Get Export"
-    },
-    {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "PERMANENTLY delete one export: its file is removed and its share page stops working. Irreversible; the project is unchanged. A running export is refused: wait with get_status (kind export) first. Requires confirm: true and the editor:write scope."
-      },
-      "effect": "destructive",
-      "group": "editor",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "confirm": {
-            "const": true,
-            "description": "Must be true: the delete is permanent.",
-            "type": "boolean"
-          },
-          "exportId": {
-            "description": "Export id from list_exports or export (short id or UUID).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "confirm",
-          "exportId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_export",
-      "scopes": [
-        "editor:write"
-      ],
-      "title": "Delete Export"
     },
     {
       "annotations": {
@@ -9894,37 +9691,6 @@
     },
     {
       "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": {
-        "mcp": "Delete one of the user's own templates; placed clips keep everything. To hide it instead, use archive (assetType template). Requires the editor:write scope."
-      },
-      "effect": "destructive",
-      "group": "editor",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "templateId": {
-            "description": "The template id.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "templateId"
-        ],
-        "type": "object"
-      },
-      "name": "delete_template",
-      "scopes": [
-        "editor:write"
-      ],
-      "title": "Delete Template"
-    },
-    {
-      "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
@@ -10157,6 +9923,8 @@
                                   "accent",
                                   "headingFont",
                                   "bodyFont",
+                                  "headingWeight",
+                                  "bodyWeight",
                                   "horizontalLogo",
                                   "iconLogo",
                                   "brandName",
@@ -10169,7 +9937,7 @@
                                 "type": "boolean"
                               }
                             ],
-                            "description": "The brand value this property takes when the template is placed with a brand kit: one of primary, secondary, tertiary, accent, headingFont, bodyFont, horizontalLogo, iconLogo, brandName, projectTitle. false keeps a property whose name would bind it (primaryColor, fontFamily, ...) unbound."
+                            "description": "The brand value this property takes when the template is placed with a brand kit: one of primary, secondary, tertiary, accent, headingFont, bodyFont, headingWeight, bodyWeight, horizontalLogo, iconLogo, brandName, projectTitle. false keeps a property whose name would bind it (primaryColor, fontFamily, ...) unbound."
                           },
                           "control": {
                             "description": "The control the property is edited with. clip: a video or image the graphic plays inside itself (lib/editor/clip-prop.ts): no value is what is beneath the graphic on the timeline during its span (its video and image clips); { clips: [clip ids] } names timeline clips; { media, type, from } is a library file (media: its id or media short id, its url, or its reference; all are stored as the reference), type video (played from that many seconds into the file) or image. The code draws it with TimelineClip source={the prop}.",
@@ -10621,6 +10389,8 @@
                                   "accent",
                                   "headingFont",
                                   "bodyFont",
+                                  "headingWeight",
+                                  "bodyWeight",
                                   "horizontalLogo",
                                   "iconLogo",
                                   "brandName",
@@ -10633,7 +10403,7 @@
                                 "type": "boolean"
                               }
                             ],
-                            "description": "The brand value this property takes when the template is placed with a brand kit: one of primary, secondary, tertiary, accent, headingFont, bodyFont, horizontalLogo, iconLogo, brandName, projectTitle. false keeps a property whose name would bind it (primaryColor, fontFamily, ...) unbound."
+                            "description": "The brand value this property takes when the template is placed with a brand kit: one of primary, secondary, tertiary, accent, headingFont, bodyFont, headingWeight, bodyWeight, horizontalLogo, iconLogo, brandName, projectTitle. false keeps a property whose name would bind it (primaryColor, fontFamily, ...) unbound."
                           },
                           "control": {
                             "description": "The control the property is edited with. clip: a video or image the graphic plays inside itself (lib/editor/clip-prop.ts): no value is what is beneath the graphic on the timeline during its span (its video and image clips); { clips: [clip ids] } names timeline clips; { media, type, from } is a library file (media: its id or media short id, its url, or its reference; all are stored as the reference), type video (played from that many seconds into the file) or image. The code draws it with TimelineClip source={the prop}.",
@@ -11916,7 +11686,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "489fe6be9440454d36a86b7fb967eaf60ef1e66d698cf216889d7ddec740cf8f",
+  "version": "9a0b5622750396eb39f881e1efc1790cbc08cb17433ac8e6260337953130b6f6",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",
@@ -12065,6 +11835,16 @@
       "publishedAt",
       "viewCount",
       "engagementRate"
+    ],
+    "DELETE_ASSET_TYPES": [
+      "brand_kit",
+      "project",
+      "export",
+      "template",
+      "folder",
+      "space",
+      "tag",
+      "avatar"
     ],
     "DETAIL_LEVELS": [
       "summary",
@@ -12280,6 +12060,14 @@
     "STYLE_LIBRARY_SORTS": [
       "updatedAt",
       "name"
+    ],
+    "TAG_CONTEXT_KEYS": [
+      "planner",
+      "media"
+    ],
+    "TAG_MATCHES": [
+      "any",
+      "all"
     ],
     "TEMPLATE_COVERAGES": [
       "full",

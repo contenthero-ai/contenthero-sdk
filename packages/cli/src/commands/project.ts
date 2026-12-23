@@ -369,23 +369,6 @@ export function registerProject(program: Command): void {
   }
 
   project
-    .command('delete')
-    .description('PERMANENTLY delete a project, irreversible (requires editor:write)')
-    .argument('<projectId>', 'the project id')
-    .option('--yes', 'confirm the irreversible permanent delete')
-    .action(async (projectId: string, opts: Record<string, unknown>, command: Command) => {
-      if (!opts.yes) {
-        throw new CliError(
-          'Permanent delete is irreversible. Re-run with --yes to confirm, or archive the project instead to reversibly hide it.',
-          EXIT.USAGE,
-        )
-      }
-      const { client, ctx } = makeClient(command)
-      await client.deleteProject(projectId)
-      emit({ success: true, projectId }, ctx, () => `Permanently deleted project ${projectId}.`)
-    })
-
-  project
     .command('apply')
     .description(
       toolDescription('update_timeline'),
@@ -439,7 +422,6 @@ function settingsText(p: ProjectSettings): string {
       : '')
   )
 }
-
 
 function registerVersions(project: Command): void {
   const version = project.command('version').description("A project's version history (premium, as in the editor)")

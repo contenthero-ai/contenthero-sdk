@@ -882,21 +882,15 @@ test('createProject POSTs to /api/v1/projects and unwraps { project }', async ()
   assert.equal(p.id, 'new1')
 })
 
-test('deleteProject DELETEs with the confirm=true opt-in', async () => {
-  const { fetch, calls } = stubFetch([{ status: 200, body: { success: true } }])
+test('delete POSTs the type, the id and the confirm the caller passed', async () => {
+  const { fetch, calls } = stubFetch([{ status: 200, body: { deleted: true, assetType: 'project', id: 'p1' } }])
   const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
-  await client.deleteProject('p 1')
-  assert.equal(calls[0]?.url, 'https://example.test/api/v1/projects/p%201?confirm=true')
-  assert.equal(calls[0]?.init?.method, 'DELETE')
+  assert.deepEqual(await client.delete({ assetType: 'project', id: 'p1', confirm: true }), { deleted: true, assetType: 'project', id: 'p1' })
+  assert.equal(calls[0]?.url, 'https://example.test/api/v1/delete')
+  assert.equal(calls[0]?.init?.method, 'POST')
+  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { assetType: 'project', id: 'p1', confirm: true })
 })
 
-test('deleteExport DELETEs the export with the confirm=true opt-in', async () => {
-  const { fetch, calls } = stubFetch([{ status: 200, body: { success: true } }])
-  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
-  await client.deleteExport('e 1')
-  assert.equal(calls[0]?.url, 'https://example.test/api/v1/exports/e%201?confirm=true')
-  assert.equal(calls[0]?.init?.method, 'DELETE')
-})
 
 test('importProject POSTs the source to /api/v1/projects/import and unwraps { project }', async () => {
   const { fetch, calls } = stubFetch([{ status: 201, body: { project: { id: 'imp1', kind: 'canvas', title: 'Imported deck', orientation: '16:9', width: 1920, height: 1080, thumbnailUrl: null, isArchived: false, isFavorited: false, createdAt: null, updatedAt: null, surface: 'canvas', revision: 0, state: { slides: [] }, assetReferences: [], brandKitId: null, exportedPostId: null, exportedUrl: null, shareId: null, favoritedAt: null, archivedAt: null } } }])
@@ -1192,7 +1186,6 @@ test('every paged listing sends limit and cursor, never offset, and returns next
     { name: 'listBrandKits', path: '/api/v1/brand-kits', body: { brandKits: [] }, call: (c) => c.listBrandKits(page) },
     { name: 'listTrackedAccounts', path: '/api/v1/accounts', body: { trackedAccounts: [] }, call: (c) => c.listTrackedAccounts(page) },
     { name: 'listConnectedAccounts', path: '/api/v1/connected-accounts', body: { connectedAccounts: [] }, call: (c) => c.listConnectedAccounts(page) },
-    { name: 'listKlingElements', path: '/api/v1/kling-elements', body: { klingElements: [] }, call: (c) => c.listKlingElements(page) },
     { name: 'listStages', path: '/api/v1/stages', body: { stages: [], space: { id: 's', name: 'S' } }, call: (c) => c.listStages(page) },
     { name: 'listSpaces', path: '/api/v1/spaces', body: { spaces: [] }, call: (c) => c.listSpaces(page) },
     { name: 'listFolders', path: '/api/v1/library/folders', body: { folders: [], derived: [] }, call: (c) => c.listFolders(page) },
@@ -1446,56 +1439,6 @@ test('every listProjects filter reaches the request', async () => {
   }
 })
 
-const KLING_ELEMENT = {
-  id: '11111111-1111-4111-8111-111111111111',
-  shortId: 'Kling001',
-  appUrl: 'https://app.contenthero.ai/kling-element/Kling001',
-  name: 'hero',
-  category: 'character',
-  description: 'the subject',
-  inputUrls: ['https://media.contenthero.ai/a.jpg', 'https://media.contenthero.ai/b.jpg'],
-  inputVideoUrl: null,
-  previewUrl: 'https://media.contenthero.ai/a.jpg',
-  createdAt: 't',
-}
-
-test('Kling elements live at /api/v1/kling-elements, and the list reads klingElements', async () => {
-  const { fetch, calls } = stubFetch([
-    { status: 200, body: { klingElements: [KLING_ELEMENT], nextCursor: null } },
-    { status: 200, body: KLING_ELEMENT },
-    { status: 201, body: KLING_ELEMENT },
-    { status: 200, body: KLING_ELEMENT },
-    { status: 200, body: { deleted: true, id: KLING_ELEMENT.id } },
-  ])
-  const client = new ContentHero({ apiKey: 'ch_live_test', fetch, baseUrl: 'https://example.test' })
-  assert.deepEqual(await client.listKlingElements(), { klingElements: [KLING_ELEMENT], nextCursor: null })
-  assert.deepEqual(await client.getKlingElement('Kling 001'), KLING_ELEMENT)
-  await client.createKlingElement({ name: 'hero', description: 'the subject', images: KLING_ELEMENT.inputUrls })
-  await client.updateKlingElement('Kling001', { name: 'villain' })
-  assert.deepEqual(await client.deleteKlingElement('Kling001'), { deleted: true, id: KLING_ELEMENT.id })
-  assert.deepEqual(
-    calls.map((c) => `${c.init?.method} ${new URL(c.url).pathname}`),
-    [
-      'GET /api/v1/kling-elements',
-      'GET /api/v1/kling-elements/Kling%20001',
-      'POST /api/v1/kling-elements',
-      'PATCH /api/v1/kling-elements/Kling001',
-      'DELETE /api/v1/kling-elements/Kling001',
-    ],
-  )
-  assert.deepEqual(JSON.parse(String(calls[3]?.init?.body)), { name: 'villain' })
-})
-
-test('the pre-rename element methods are gone: only the Kling-named ones exist', () => {
-  const client = new ContentHero({ apiKey: 'ch_live_test', fetch: stubFetch([{ status: 500, body: {} }]).fetch }) as unknown as Record<string, unknown>
-  for (const name of ['listElements', 'getElement', 'createElement', 'updateElement', 'deleteElement']) {
-    assert.equal(client[name], undefined, name)
-  }
-  for (const name of ['listKlingElements', 'getKlingElement', 'createKlingElement', 'updateKlingElement', 'deleteKlingElement']) {
-    assert.equal(typeof client[name], 'function', name)
-  }
-})
-
 test('templates live at /api/v1/templates: a list pages with a cursor, reads unwrap template, writes keep their warnings', async () => {
   const TEMPLATE = { id: '22222222-2222-4222-8222-222222222222', name: 'Lower third', version: 3, code: 'export default () => null' }
   const { fetch, calls } = stubFetch([
@@ -1514,7 +1457,6 @@ test('templates live at /api/v1/templates: a list pages with a cursor, reads unw
   const created = await client.createTemplate({ fromItem: { projectId: 'p1', itemId: 'g1' }, category: 'lower-thirds' })
   assert.deepEqual(created.warnings, ['interpolate needs two different keyframes'])
   await client.updateTemplate(TEMPLATE.id, { props: { title: 'Hi' } }, { expectedVersion: 3 })
-  assert.deepEqual(await client.deleteTemplate(TEMPLATE.id), { deleted: true, id: TEMPLATE.id })
 
   assert.deepEqual(
     calls.map((c) => `${c.init?.method} ${new URL(c.url).pathname}`),
@@ -1524,7 +1466,6 @@ test('templates live at /api/v1/templates: a list pages with a cursor, reads unw
       `GET /api/v1/templates/${TEMPLATE.id}`,
       'POST /api/v1/templates',
       `PATCH /api/v1/templates/${TEMPLATE.id}`,
-      `DELETE /api/v1/templates/${TEMPLATE.id}`,
     ],
   )
   const params = new URL(calls[0]!.url).searchParams
