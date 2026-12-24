@@ -3312,7 +3312,7 @@
             "type": "boolean"
           },
           "localPath": {
-            "description": "A file or folder on the user's computer (images, video, audio), added to the library while it stays on that computer, free, through the ContentHero app, which must be open. The app asks the person before it opens a folder they have not allowed; a declined path is refused.",
+            "description": "A file or folder on the user's computer (images, video, audio), added to the library while it stays on that computer, free, through the ContentHero app, which must be open. A file already in the library is not added twice: one that was moved or renamed is reconnected at this path, as the same item everywhere it is used. The app asks the person before it opens a folder they have not allowed; a declined path is refused.",
             "minLength": 1,
             "type": "string"
           },
@@ -7081,11 +7081,11 @@
               "additionalProperties": false,
               "properties": {
                 "afterId": {
-                  "description": "Place it immediately after this item of the same list.",
+                  "description": "Place it right after this item of the same list.",
                   "type": "string"
                 },
                 "beforeId": {
-                  "description": "Place it immediately before this item of the same list.",
+                  "description": "Place it right before this item of the same list.",
                   "type": "string"
                 },
                 "body": {
@@ -7103,7 +7103,7 @@
                   "type": "string"
                 },
                 "position": {
-                  "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                  "description": "An end of the list, instead of a neighbor (not both).",
                   "enum": [
                     "top",
                     "bottom"
@@ -7228,7 +7228,7 @@
         "readOnlyHint": false
       },
       "description": {
-        "mcp": "Update a brand kit; only what you pass changes. Call get_brand_kit first. SECTIONS: an entry with a key edits that section (body replaces all of it, revertTo restores an earlier version as a new one, sectionName renames, width sets full or half); without a key it adds one. Pass expectedVersion: if any section changed since you read it, NOTHING is written and the error lists each stale section's current version and body, so reapply and retry. Remove a section with the archive tool (assetType brand_kit_section). A section entry's afterId, beforeId or position moves it within its tab (neighbors are section ids); at the top level they move the kit among the caller's kits. NEW MEDIA: a logo or asset entry takes a url the kit has, or outputId ('<id>-2' is variation 2), whose bytes are COPIED into the kit, so trashing the generation later cannot empty it. To add one, read the kit, append it and send the whole list; an outputId sent twice is added twice. brandAccounts are the brand's own profiles (its performance), which never marks them as the user's own; inspirationAccounts are competitors and creators they watch. An approval in resolveSuggestions may carry an edited value. Requires the brand:write scope."
+        "mcp": "Update a brand kit; only what you pass changes. Call get_brand_kit first. When the user states a rule or fact about the brand that will hold beyond the current piece, offer to save it here. SECTIONS: an entry with a key edits that section (body replaces all of it, revertTo restores an earlier version as a new one, sectionName renames, width sets full or half); without a key it adds one. Pass expectedVersion: if any section changed since you read it, NOTHING is written and the error lists each stale section's current version and body, so reapply and retry. Remove a section with the archive tool (assetType brand_kit_section). A section entry's afterId, beforeId or position moves it within its tab (neighbors are section ids); at the top level they move the kit among the caller's kits. NEW MEDIA: a logo or asset entry takes a url the kit has, or outputId ('<id>-2' is variation 2), whose bytes are COPIED into the kit, so trashing the generation later cannot empty it. To add one, read the kit, append it and send the whole list; an outputId sent twice is added twice. To reorder, send moveItems instead of a list. brandAccounts are the brand's own profiles (its performance), which never marks them as the user's own; inspirationAccounts are competitors and creators they watch. An approval in resolveSuggestions may carry an edited value. Requires the brand:write scope."
       },
       "effect": "update",
       "group": "brand",
@@ -7431,6 +7431,39 @@
             "type": "array",
             "x-reference": "The kit's logos, each { url | outputId, ... }. REPLACES the list; [] clears it. Exactly one ends up primary (the kit's cover); name none and the first wins."
           },
+          "moveItems": {
+            "description": "Reorders logos and assets without resending a list, one move at a time, in order. Each names afterId, beforeId or position. Not for a list this call also sends.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "afterId": {
+                  "description": "Place it right after this item of the same list.",
+                  "type": "string"
+                },
+                "beforeId": {
+                  "description": "Place it right before this item of the same list.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The logo's or asset's id, as get_brand_kit returns it.",
+                  "type": "string"
+                },
+                "position": {
+                  "description": "An end of the list, instead of a neighbor (not both).",
+                  "enum": [
+                    "top",
+                    "bottom"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "name": {
             "description": "Rename the kit (its UI label, not the business name).",
             "type": "string"
@@ -7517,11 +7550,11 @@
               "additionalProperties": false,
               "properties": {
                 "afterId": {
-                  "description": "Place it immediately after this item of the same list.",
+                  "description": "Place it right after this item of the same list.",
                   "type": "string"
                 },
                 "beforeId": {
-                  "description": "Place it immediately before this item of the same list.",
+                  "description": "Place it right before this item of the same list.",
                   "type": "string"
                 },
                 "body": {
@@ -7539,7 +7572,7 @@
                   "type": "string"
                 },
                 "position": {
-                  "description": "Place it at an end of the list instead of beside an item. Name neighbors or a position, not both.",
+                  "description": "An end of the list, instead of a neighbor (not both).",
                   "enum": [
                     "top",
                     "bottom"
@@ -11234,7 +11267,7 @@
         "readOnlyHint": true
       },
       "description": {
-        "mcp": "Get your ContentHero account: credit balance, available and reserved credits, spend this month, monthly spend cap, plan and auto top-up. For a tracked social account, use get_tracked_account."
+        "mcp": "Get your ContentHero account: whose account this is (name and email), credit balance, available and reserved credits, spend this month, monthly spend cap, plan and auto top-up. For a tracked social account, use get_tracked_account."
       },
       "effect": "read",
       "group": "account",
@@ -11686,7 +11719,7 @@
       "title": "Get Schema"
     }
   ],
-  "version": "9a0b5622750396eb39f881e1efc1790cbc08cb17433ac8e6260337953130b6f6",
+  "version": "ce8348178c28d35e87f1a4b8dbf1e93a31b610a7c1d583dfabc9bafd1690edde",
   "vocabularies": {
     "ANALYSIS_COPY_RESOLUTIONS": [
       "720p",

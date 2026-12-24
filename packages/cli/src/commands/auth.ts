@@ -24,6 +24,7 @@ import { ContentHero } from '@contenthero/sdk'
 import { clearCredential, credentialsPath, writeCredential } from '../config.js'
 import { resolveContext, type Context } from '../context.js'
 import { emit, keyValues } from '../output.js'
+import { identityRows } from './account.js'
 import { CliError, EXIT } from '../errors.js'
 
 const DEFAULT_BASE_URL = 'https://app.contenthero.ai'
@@ -69,10 +70,11 @@ async function verifyAndStore(key: string, ctx: Context, label?: string): Promis
   const client = new ContentHero({ apiKey: key, baseUrl: ctx.baseUrl })
   const account = await client.getAccount()
   writeCredential({ apiKey: key, label, createdAt: new Date().toISOString() })
-  const data = { ok: true, stored: credentialsPath(), tier: account.tier, balance: account.balance }
+  const data = { ok: true, stored: credentialsPath(), name: account.name, email: account.email, tier: account.tier, balance: account.balance }
   emit(data, ctx, (d: typeof data) =>
     keyValues([
       ['Logged in', 'stored ' + d.stored],
+      ...identityRows(d),
       ['Tier', d.tier],
       ['Balance', `${d.balance} credits`],
     ]),
@@ -218,6 +220,8 @@ async function statusAction(_opts: unknown, command: Command): Promise<void> {
     authenticated: true,
     keySource: ctx.keySource,
     baseUrl: ctx.baseUrl ?? DEFAULT_BASE_URL,
+    name: account.name,
+    email: account.email,
     tier: account.tier,
     balance: account.balance,
   }
@@ -226,6 +230,7 @@ async function statusAction(_opts: unknown, command: Command): Promise<void> {
       ['Authenticated', 'yes'],
       ['Key source', d.keySource],
       ['Base URL', d.baseUrl],
+      ...identityRows(d),
       ['Tier', d.tier],
       ['Balance', `${d.balance} credits`],
     ]),

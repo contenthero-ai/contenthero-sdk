@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.4.70
+
+- `update_brand_kit` asks the agent to offer to save a rule or fact that will hold beyond the current piece.
+- `list_media` and `get_media` say where a file that stays on a computer is and whether it is missing. `import` with the new path of a moved file reconnects the same item. `get_media` no longer prints `[object Object]` for such a file.
 - **Breaking:** the four Kling element tools are removed, and `delete` no longer takes `kling_element`. `generate_video` still takes `klingElements`, inline or saved by id.
 - Breaking: one `delete` tool (`assetType`, `id`, `confirm: true`) replaces `delete_project`, `delete_export`, `delete_template`, `delete_folder`, `delete_space`, `delete_tag`, `delete_avatar` and `delete_kling_element`, and also deletes a brand kit.
 

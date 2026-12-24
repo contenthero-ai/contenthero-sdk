@@ -764,3 +764,11 @@ test('comment descriptions use the resolved product and person while retaining t
   assert.ok(text.includes('API key k1'), text)
   assert.ok(!text.includes('via an agent'), text)
 })
+
+test('a file on a computer says where it is, and a missing one how to reconnect it', async () => {
+  const { describeComputerFile } = await import('./describe.js')
+  assert.equal(describeComputerFile(undefined), null)
+  assert.equal(describeComputerFile({ state: 'available', computer: 'Studio Mac', drive: null }), 'on Studio Mac, available there')
+  assert.match(describeComputerFile({ state: 'missing', computer: 'Studio Mac', drive: 'Media' })!, /MISSING on Studio Mac, drive Media.*new path to reconnect/)
+  assert.match(describeComputerFile({ state: 'drive_offline', computer: null, drive: 'Media' })!, /the computer that holds it, drive Media: that drive is not connected/)
+})

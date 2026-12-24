@@ -14,7 +14,7 @@
  *   search_media              - semantic search of the editable media library (with scene timestamps)
  *   download                  - any file of the account's, or an export, as save links (free)
  *   get_status - check 1-8 background jobs of any kind; blocks until terminal by default
- *   get_account / update_account - your ContentHero account (balance, spend cap, plan)
+ *   get_account / update_account - your ContentHero account (name, email, balance, spend cap, plan)
  *   ... plus the content-pipeline, brand-kit-write, inspiration, brand-account,
  *   and connected-account tools.
  *

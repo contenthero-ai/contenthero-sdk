@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.3.59
+
+- `media list` marks a file missing from its computer and `media get` says where it is. Importing a moved file from its new path reconnects the same item.
 - **Breaking:** the `kling-element` command group is removed, and `delete` no longer takes it. `--kling-element <id>` and `--inline-kling-element` stay.
 - Breaking: `contenthero delete <assetType> <id> --yes` replaces `project delete`, `export delete`, `template delete`, `folder delete`, `space delete`, `tag delete`, `avatar delete` and `kling-element delete`, and also deletes a brand kit.
 

@@ -945,6 +945,10 @@ export type SubscriptionTier = 'mortal' | 'hero' | 'champion' | 'legend'
 
 /** Your ContentHero account, as `getAccount` returns it (not a tracked social account: `TrackedAccountDetail`). */
 export interface Account {
+  /** The account's name, or null when it has none. */
+  name: string | null
+  /** The person the session, key or connection belongs to; null for a key on a team account. */
+  email: string | null
   balance: number
   /** What can be spent now: the balance less `held`. */
   available: number
@@ -1988,6 +1992,8 @@ export interface UpdateBrandKitInput {
    */
   logos?: BrandKitLogoInput[]
   assets?: BrandKitAssetInput[]
+  /** Moves of single logos and assets, applied in order, without resending a list. Not for a list this patch sends. */
+  moveItems?: ToolInput<'update_brand_kit'>['moveItems']
   /**
    * Section content: the sections you name, and only those. ALL OR NOTHING and written before anything else in the
    * patch, so a stale `expectedVersion` refuses the whole patch. Read the keys and versions with
@@ -2024,7 +2030,7 @@ export interface UpdateBrandKitInput {
 
 /** Fields accepted when creating a brand kit. */
 /** A new kit. It cannot be made the default in the same call: `isDefault` is for `updateBrandKit`. */
-export interface CreateBrandKitInput extends Omit<UpdateBrandKitInput, 'isDefault' | 'resolveSuggestions'> {
+export interface CreateBrandKitInput extends Omit<UpdateBrandKitInput, 'isDefault' | 'resolveSuggestions' | 'moveItems'> {
   /** Optional when a website or a social profile is given: it then defaults to the first site's hostname or the @handle. */
   name?: string
   /** Caller-minted id, so a create can be made idempotent. Must be a UUID. */
@@ -2147,6 +2153,18 @@ export type MediaOrigin = 'creation' | 'sheet' | 'look'
  * not a whole generation: a studio generation with N variations lists as N items sharing one `id`, each with
  * its own `mediaId`.
  */
+/** Where a file that is not in the cloud is, and whether it can be read there now. */
+export interface ComputerFile {
+  /**
+   * `available`: it can be read there. `drive_offline`: its drive is not connected. `missing`: it was moved, deleted or
+   * changed; importing it from its new path reconnects the item. `needs_access`: the app may not read it yet. `offline`:
+   * the computer has not answered lately, so the state is not known.
+   */
+  state: 'available' | 'drive_offline' | 'missing' | 'needs_access' | 'offline'
+  computer: string | null
+  drive: string | null
+}
+
 export interface MediaSummary {
   id: string
   /** The item's 8-character public id, used in app links and shown to people; `id` stays the UUID. */
@@ -2167,6 +2185,8 @@ export interface MediaSummary {
   mediaId: string
   /** This variation's resolved URL (null only in a detail view whose slots have no media yet). */
   url: string | null
+  /** Only for a file that stays on a person's computer, whose `url` is null. */
+  onComputer?: ComputerFile
   /** Total variations in the parent generation this variation belongs to (1 for uploads); null for a stock item. */
   generationSize: number | null
   /** Whether THIS variation is favorited (studio per-slot; uploads are go-forward, false); null for a stock item in a list. */
@@ -2299,6 +2319,8 @@ export interface ResolvedMediaBatchItem {
   input: MediaBatchItem
   /** The media itself (image master, or video master). */
   url: string | null
+  /** Only for a file that stays on a person's computer, whose `url` is null. */
+  onComputer?: ComputerFile
   /**
    * The still image to view for this item: the image itself for images, the
    * poster still for a video's primary variation, null when no still is available

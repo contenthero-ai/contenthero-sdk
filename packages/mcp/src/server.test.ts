@@ -76,6 +76,8 @@ function outputStatus(gen) {
 function fakeClient(overrides = {}) {
   return {
     getAccount: async () => ({
+      name: 'Avery Brooks',
+      email: 'avery@example.com',
       balance: 1234,
       available: 1200,
       held: 34,
@@ -709,12 +711,25 @@ test('get_account formats balance, tier, and top-up state', async () => {
   assert.equal(
     out,
     [
+      'Account: Avery Brooks (avery@example.com).',
       'Balance: 1234 credits, 1200 available (34 credits reserved for work in progress).',
       'Spent this month: 300 credits.',
       'Monthly spend cap: 5000 credits, 4700 left this month (resets 2026-11-01).',
       'Tier: legend. Auto top-up: on.',
     ].join('\n'),
   )
+})
+
+test('get_account names the account by what it has: email alone, or nothing', async () => {
+  const base = await fakeClient().getAccount()
+  const first = async (who: { name: string | null; email: string | null }) => {
+    const mcp = await connect(fakeClient({ getAccount: async () => ({ ...base, ...who }) }))
+    const res = await mcp.callTool({ name: 'get_account', arguments: {} })
+    return res.content[0].text.split('\n')[0]
+  }
+  assert.equal(await first({ name: null, email: 'avery@example.com' }), 'Account: avery@example.com.')
+  assert.equal(await first({ name: 'Acme Studio', email: null }), 'Account: Acme Studio.')
+  assert.match(await first({ name: null, email: null }), /^Balance:/)
 })
 
 test('update_account changes only the fields passed (null removes the cap) and answers with the account', async () => {
@@ -3315,6 +3330,7 @@ test('every declared field on update_brand_kit actually reaches the client', asy
     brandColors: [{ hex: '#1A2B3C', role: 'primary' }], typography: { titleFont: 'Manrope' },
     afterId: 'bk2', beforeId: 'bk3', position: 'top',
     resolveSuggestions: [{ id: 's1', action: 'approve' }],
+    moveItems: [{ id: 'a1', position: 'top' }],
   }
   let captured
   const mcp = await connect(

@@ -1,6 +1,6 @@
 /**
  * `contenthero account` - your own ContentHero account (not a tracked social account: `tracked-account`).
- *   account get      balance, spend this month, the monthly spend cap, plan and auto top-up
+ *   account get      whose account it is (name and email), balance, spend this month, the monthly spend cap, plan and auto top-up
  *   account update   change a setting; only the flags you pass change (today: --spend-cap)
  *
  * A setting joins the account as a flag of `account update`, never as a command of its own.
@@ -20,8 +20,17 @@ export function parseSpendCap(value: string): number | null {
   return n
 }
 
-function accountRows(b: Account) {
+/** Whose account this is: the first rows wherever the CLI shows the account (`account get`, `login`, `auth status`). */
+export function identityRows(b: Pick<Account, 'name' | 'email'>): [string, string][] {
+  return [
+    ['Name', b.name ?? 'none'],
+    ['Email', b.email ?? 'none'],
+  ]
+}
+
+export function accountRows(b: Account) {
   return keyValues([
+    ...identityRows(b),
     ['Balance', `${b.balance} credits`],
     ['Available', `${b.available} credits`],
     ['Reserved', describeReserved(b.held)],
@@ -33,11 +42,11 @@ function accountRows(b: Account) {
 }
 
 export function registerAccount(program: Command): void {
-  const account = program.command('account').description('Your ContentHero account: balance, spend cap and plan')
+  const account = program.command('account').description('Your ContentHero account: name, email, balance, spend cap and plan')
 
   account
     .command('get')
-    .description('Show your balance, spend this month, monthly spend cap, plan and auto top-up')
+    .description('Show whose account this is (name and email), your balance, spend this month, monthly spend cap, plan and auto top-up')
     .action(async (_opts, command: Command) => {
       const { client, ctx } = makeClient(command)
       emit(await client.getAccount(), ctx, accountRows)

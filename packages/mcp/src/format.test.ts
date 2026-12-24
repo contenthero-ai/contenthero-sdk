@@ -1038,3 +1038,13 @@ test('a refusal the cloud cannot take instead offers no cloud', () => {
   assert.equal((result.content[0] as { text: string }).text, `${message} Nothing was rendered and nothing was spent.`)
   assert.deepEqual(result.structuredContent, { error: message, code: 'DEVICE_BLOCKED', reason: 'device_failed' })
 })
+
+test('list_media and get_media say a file is missing from its computer, and never print an object as a link', async () => {
+  const { mediaListResult, mediaBatchResult } = await import('./format.js')
+  const onComputer = { state: 'missing', computer: 'Studio Mac', drive: null }
+  const item = { mediaId: 'Loc12345', kind: 'video', source: 'uploads', url: null, onComputer }
+  assert.match(body(mediaListResult({ media: [item], nextCursor: null } as never)), /MISSING on Studio Mac/)
+  const read = body(mediaBatchResult({ items: [{ ...item, ok: true, input: { mediaId: 'Loc12345' }, otherMediaIds: [], tags: [] }] } as never, [{ image: null }] as never))
+  assert.match(read, /MISSING on Studio Mac.*new path to reconnect/)
+  assert.doesNotMatch(read, /object Object|null/)
+})

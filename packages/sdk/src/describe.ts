@@ -1,5 +1,5 @@
 import { commentAuthor } from './comment-author.js'
-import type { ModelCapabilities, JobWait, AccountIdNotFound, EmptyReason, AudioFacts, PlanLimitRefusal, ApplyEditorOpsResult, AudioMapAnswer, AudioMapSound, AudioMapSummary, AudioMapWindow, EvidenceSheet, Charge, CodeDiagnostic, ContentAnalysisCostEstimate, ContentVideo, ContentSlide, ContentVideoCuts, ContentVideos, DocumentFinding, EditorOpResult, ExportLoudness, GenerationReference, JobKind, Loudness, MediaShare, PictureNotReady, PicturePart, ProjectPartName, ProjectPicturePart, ProjectReadScope, ModuleIndexEntry, ProjectStyleLibrary, CommentThread, ProjectShare, ProjectSourcePart, ResolvedMediaBatchItem, TranscribeCostEstimate, Transcription, LinkTranscription } from './types.js'
+import type { ComputerFile, ModelCapabilities, JobWait, AccountIdNotFound, EmptyReason, AudioFacts, PlanLimitRefusal, ApplyEditorOpsResult, AudioMapAnswer, AudioMapSound, AudioMapSummary, AudioMapWindow, EvidenceSheet, Charge, CodeDiagnostic, ContentAnalysisCostEstimate, ContentVideo, ContentSlide, ContentVideoCuts, ContentVideos, DocumentFinding, EditorOpResult, ExportLoudness, GenerationReference, JobKind, Loudness, MediaShare, PictureNotReady, PicturePart, ProjectPartName, ProjectPicturePart, ProjectReadScope, ModuleIndexEntry, ProjectStyleLibrary, CommentThread, ProjectShare, ProjectSourcePart, ResolvedMediaBatchItem, TranscribeCostEstimate, Transcription, LinkTranscription } from './types.js'
 import { statusTarget } from './types.js'
 import type { LevelsPart } from './types.js'
 import type { LimitError } from './errors.js'
@@ -728,6 +728,28 @@ export function describeFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
+}
+
+/**
+ * Where a file that stays on a person's computer is, and what to do when it cannot be read there. The one wording the MCP
+ * and the CLI share; null for a file in the cloud.
+ */
+export function describeComputerFile(file: ComputerFile | undefined | null): string | null {
+  if (!file) return null
+  const computer = file.computer ?? 'the computer that holds it'
+  const drive = file.drive ? `, drive ${file.drive}` : ''
+  switch (file.state) {
+    case 'available':
+      return `on ${computer}${drive}, available there`
+    case 'drive_offline':
+      return `on ${computer}${drive}: that drive is not connected`
+    case 'missing':
+      return `MISSING on ${computer}${drive}: it was moved, deleted or changed. Import it from its new path to reconnect this item`
+    case 'needs_access':
+      return `on ${computer}${drive}: the ContentHero app there has not been allowed to read it`
+    case 'offline':
+      return `on ${computer}${drive}: that computer has not answered lately, so whether the file is still there is not known`
+  }
 }
 
 /**

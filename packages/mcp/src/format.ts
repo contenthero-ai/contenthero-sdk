@@ -155,7 +155,7 @@ import type {
   DeleteResult,
 } from '@contenthero/sdk'
 import { describeLevels, type LevelsPart } from '@contenthero/sdk'
-import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderCredits, describeDeviceBlocked,describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
+import { ConflictError, ContentHeroError, matchingToolSentence, operationInputs, toolForModel, headlineMetric, secondaryMetric, formatMetric, describeStyleLibraryPins, describeCommentThread, describeAccountIdsNotFound, describeEmptyReason, statusTarget, statusTargetOf, LimitError, RateLimitError, ServiceUnavailableError, chargeSentence, describeAudioMap, describeContentVideoWindow, describeEvidenceSheet, describeClip, describeContentSlides, describeJobWait, contentVideoLabel, describeCodeWarnings, describeContentVideo, describeVideoCostDetail, contentVideosPending, describeCrop, describeDocumentFindings, describePartsAsked, describeModulesIndex, PASS_REVISION_LINE, describeEditorOps, describeExportLoudness, describeExportShareLink, describeFileSize, describeComputerFile, describeAudioFacts, describeInputLimits, describeInputModes, describePromptReferenceTags, describeInputRules, describeLimit, describeLoudness, describeMediaShare, describeProjectShare, describeProjectShareLink, describeReferences, describeRenderFailure, describeRenderCredits, describeDeviceBlocked,describeRenderProgress, describeAdjusted, describeSoundMeasurement, describeSourceSound, describeSegmentWords, describeWordTiming, describeAudioMapSummary, describePicturePart, describeProjectPicture, isProjectParts, describeReserved, describeScope, describeTranscribeCost, describeLinkTranscription, describeTranscriptionState, transcriptionSource, itemHandle, importedMediaFrom, withCodeWarnings, withExportLoudness } from '@contenthero/sdk'
 
 export function text(body: string, isError = false): CallToolResult {
   return { content: [{ type: 'text', text: body }], isError }
@@ -1437,7 +1437,8 @@ export function mediaListResult(page: MediaListResult): CallToolResult {
     const assetStr = m.assetId ? ` | asset ${m.assetId}` : ''
     // Every item is a single variation carrying its resolved url; surface it inline so the agent can
     // reference the media directly (e.g. add it to a timeline) without a get call.
-    const urlStr = listingLink(m) || LOCAL_ONLY_LISTING
+    const place = describeComputerFile(m.onComputer)
+    const urlStr = listingLink(m) || `${LOCAL_ONLY_LISTING}${place ? ` | ${place}` : ''}`
     const tagStr = m.tags?.length ? ` | tags: ${m.tags.join(', ')}` : ''
     return `- [${m.kind ?? 'file'}] ${m.model ?? ''} (${idOf({ id: m.mediaId, appUrl: m.appUrl }, 'media')})${varTag}${favTag}${originTag}${displayStr}${nameStr}${descStr}${durStr}${sizeStr}${assetStr}${tagStr} | ${m.source}${promptStr}${urlStr}`
   })
@@ -1541,7 +1542,7 @@ function batchItemLine(it: ResolvedMediaBatchItem, index: number, hasImage: bool
   // What it was made FROM, labeled as Studio labels it, so "make another like this" can pass the same inputs back.
   const refs = describeReferences(it.references)
   const madeFrom = refs.length > 0 ? `\n    made from:${refs.map((r) => `\n      ${r}`).join('')}` : ''
-  return `${label} ${idPart}${model}${others}\n    ${it.url}${geom}${dur}${audio}${zoom}${written}${prompt}${madeFrom}${note}`
+  return `${label} ${idPart}${model}${others}\n    ${it.url ?? describeComputerFile(it.onComputer) ?? 'no link: this file is not in the cloud'}${geom}${dur}${audio}${zoom}${written}${prompt}${madeFrom}${note}`
 }
 
 /**
@@ -2083,8 +2084,10 @@ export function accountResult(b: Account): CallToolResult {
   const cap = b.spendCap
     ? `Monthly spend cap: ${b.spendCap.limit} credits, ${b.spendCap.remaining} left this month (resets ${b.spendCap.resetsAt.slice(0, 10)}).`
     : 'Monthly spend cap: none.'
+  const who = [b.name, b.email && (b.name ? `(${b.email})` : b.email)].filter(Boolean).join(' ')
   return text(
     lines([
+      who ? `Account: ${who}.` : null,
       `Balance: ${b.balance} credits, ${b.available} available (${describeReserved(b.held)}).`,
       `Spent this month: ${b.spentThisMonth} credits.`,
       cap,

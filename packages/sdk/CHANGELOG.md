@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.4.68
+
+- `onComputer` on a media item (list, single read and `getMediaBatch`): for a file that stays on a person's computer, its computer, drive and state (`available`, `drive_offline`, `missing`, `needs_access`, `offline`). `describeComputerFile` puts it in words. Importing a moved file from its new path reconnects the same item.
 - **Breaking:** `listKlingElements`, `getKlingElement`, `createKlingElement`, `updateKlingElement` and their types are removed, and `delete` no longer takes `kling_element`. Saved Kling elements are managed in Studio; `references.klingElements` still takes one by id, or inline.
 - Breaking: `delete({ assetType, id, confirm: true })` permanently deletes a brand kit, project, export, template, folder, space, tag, avatar or Kling element, and replaces `deleteProject`, `deleteExport`, `deleteTemplate`, `deleteFolder`, `deleteSpace`, `deleteTag`, `deleteAvatar` and `deleteKlingElement`. `DELETE_ASSET_TYPES` lists the kinds.
 

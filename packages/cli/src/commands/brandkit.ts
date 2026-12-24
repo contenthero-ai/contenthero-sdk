@@ -360,6 +360,11 @@ export function registerBrandKit(program: Command): void {
       .option('--resolve-suggestions <json>', 'ordered decisions as JSON: [{ id, action: approve|reject, value? }]; value edits an approval', toJson)
       .option('--default', 'make this the default brand kit, un-defaulting every other')
       .option(
+        '--move-items <json>',
+        'reorder logos and assets as JSON, in order: [{ id, afterId | beforeId | position }]',
+        toJson,
+      )
+      .option(
         '--sections <json>',
         'section writes as JSON, only the sections you change, all or nothing: [{ key, body, expectedVersion }] edits one ' +
           '(or revertTo, sectionName, width; afterId, beforeId or position moves it in its tab); [{ sectionName, tab, body? }] adds one',
@@ -375,6 +380,7 @@ export function registerBrandKit(program: Command): void {
         resolveSuggestions: opts.resolveSuggestions as UpdateBrandKitInput['resolveSuggestions'],
         isDefault: opts.default ? true : undefined,
         sections: opts.sections as UpdateBrandKitInput['sections'],
+        moveItems: opts.moveItems as UpdateBrandKitInput['moveItems'],
         ...placementFrom(opts),
       })
       if (Object.keys(input).length === 0) {
